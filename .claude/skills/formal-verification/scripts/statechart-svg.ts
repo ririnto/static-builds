@@ -91,7 +91,7 @@ const style = `<style>
 const [mode, ...extra] = process.argv.slice(2);
 if (extra.length > 0 || (mode !== "--check" && mode !== "--write")) {
   throw new Error(
-    "Usage: pnpm run render:statecharts or pnpm run check:statechart-svg"
+    "Usage: pnpm render:statecharts or pnpm check:statechart-svg"
   );
 }
 
@@ -105,6 +105,6 @@ if (mode === "--write") {
   writeFileSync(output, content);
 } else if (!readFileSync(output).equals(content)) {
   throw new Error(
-    "Generated statechart SVG is stale. Run pnpm run render:statecharts."
+    "Generated statechart SVG is stale. Run pnpm render:statecharts."
   );
 }

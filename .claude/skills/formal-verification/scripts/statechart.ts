@@ -83,7 +83,7 @@ export const runStatechart = ({
   const [mode] = process.argv.slice(2);
   if (!["--check", "--write"].includes(mode) || process.argv.length !== 3) {
     throw new Error(
-      "Usage: pnpm run check:formal-verification or pnpm run generate:formal-verification from the repository root"
+      "Usage: pnpm check:formal-verification or pnpm generate:formal-verification from the repository root"
     );
   }
   const require = createRequire(import.meta.url);
@@ -175,7 +175,7 @@ export const runStatechart = ({
       writeFileSync(output, mermaid);
     } else if (readFileSync(output, "utf-8") !== mermaid) {
       throw new Error(
-        "Generated statechart is stale. Run pnpm run generate:formal-verification from the repository root."
+        "Generated statechart is stale. Run pnpm generate:formal-verification from the repository root."
       );
     }
     console.log(
