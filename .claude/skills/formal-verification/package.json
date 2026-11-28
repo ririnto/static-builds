@@ -8,7 +8,7 @@
     "check:layout": "node scripts/check-layout.ts",
     "check:typescript": "tsc --noEmit",
     "fix": "run-p fix:*",
-    "fix:branch-download": "pnpm run generate:branch-download",
+    "fix:branch-download": "pnpm generate:branch-download",
     "generate": "run-p generate:*",
     "generate:branch-download": "node scripts/branch-download/statechart.ts --write",
     "render:statecharts": "node scripts/statechart-svg.ts --write",

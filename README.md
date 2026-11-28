@@ -57,7 +57,7 @@ Target compilers are installed in Dockerfile stages, so they are not host prereq
 ```sh
 go tool task
 go tool task download -- nginx
-TAG=nginx-local pnpm run build nginx
+TAG=nginx-local pnpm build nginx
 ```
 
 Set the target argument and `TAG` for packaging, and pass GoReleaser arguments after Task's `--` separator.
@@ -66,8 +66,8 @@ The equivalent pnpm commands are:
 
 ```sh
 pnpm run tasks
-pnpm run download nginx
-TAG=nginx-local pnpm run build nginx
+pnpm download nginx
+TAG=nginx-local pnpm build nginx
 ```
 
 The direct Task build requires an explicit `--output` argument to export artifacts.
@@ -165,9 +165,9 @@ Cache import and export are caller policy, not Taskfile defaults.
 
 Build invocation examples:
 
-- `TAG=nginx-local pnpm run build nginx`
-- `BUILDKIT_PLATFORM=linux/arm64 TAG=nginx-local pnpm run build nginx`
-- `TAG=dnsmasq-local pnpm run build dnsmasq` on a configured native Linux host.
+- `TAG=nginx-local pnpm build nginx`
+- `BUILDKIT_PLATFORM=linux/arm64 TAG=nginx-local pnpm build nginx`
+- `TAG=dnsmasq-local pnpm build dnsmasq` on a configured native Linux host.
 
 ### Network and platform behavior
 
@@ -201,7 +201,7 @@ Tool tasks also pass arguments through: `go tool task jsonnetfmt -- -i` formats 
 Build one target, select only its metadata-listed release files, and create its archive and checksum without publishing:
 
 ```sh
-TAG=dnsmasq-local pnpm run build dnsmasq
+TAG=dnsmasq-local pnpm build dnsmasq
 ```
 
 GoReleaser writes `dist/packages/<TARGET>-<TAG>.tgz` and `dist/packages/<TARGET>-<TAG>.tgz.sha256`.
@@ -309,7 +309,7 @@ Do not pin dependencies with commit hashes or container image digests.
 The downloader refreshes branch archives on every call and reuses cached release archives.
 Concurrent branch downloads use a lock for each destination.
 Lock waits stop after 60 seconds.
-Run `TAG=<target>-local pnpm run build <target>` for each affected target before creating release tags.
+Run `TAG=<target>-local pnpm build <target>` for each affected target before creating release tags.
 
 Upstream projects use different support policies.
 The following policies guide version selection.
@@ -425,7 +425,7 @@ Each target must follow this structure:
 
    Add this filter to the existing `on.push.tags` list rather than replacing the caller workflow.
 
-7. Validate: Run `TAG=your-target-local pnpm run build your-target` to verify the download and build flow works.
+7. Validate: Run `TAG=your-target-local pnpm build your-target` to verify the download and build flow works.
 
 ### Allowed Target-Specific Variations
 
@@ -467,7 +467,7 @@ The `BranchLock` statechart shows how the parent and transport hold the archive 
 
 ![BranchLock statechart](.claude/skills/formal-verification/references/branch-download/statechart.svg)
 
-Run `pnpm run render:statecharts` to regenerate the SVG from the tracked Mermaid source.
+Run `pnpm render:statecharts` to regenerate the SVG from the tracked Mermaid source.
 
 ## Release Process
 
@@ -495,7 +495,7 @@ Target selection and release-file selection use `metadata.json`.
 2. Test build: Verify that build works locally:
 
    ```bash
-   TAG=your-target-local pnpm run build your-target
+   TAG=your-target-local pnpm build your-target
    ```
 
 3. Commit version updates with a title and an explanatory body.

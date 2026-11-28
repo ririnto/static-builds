@@ -36,7 +36,7 @@ The GitHub job also checks the GoReleaser configuration and runs `--version` on 
 
 Install the Node.js version supported by `package.json` and the pnpm version declared there for Node-side tooling.
 Install the Go version declared in `go.mod` for repository tasks and Go-managed contributor tools.
-Install Java 25 or a compatible Java runtime for `pnpm run check:formal-verification`, which also runs through `pnpm check` and Git hooks.
+Install Java 25 or a compatible Java runtime for `pnpm check:formal-verification`, which also runs through `pnpm check` and Git hooks.
 Use `go tool task test`, `go tool task fmt`, and `go tool task tidy`.
 Invoke managed tools through tool-named Task tasks with arguments after `--`.
 On macOS, Go-managed tools may compile dependencies that require system SDK headers through CGO.
@@ -90,8 +90,8 @@ Run the checks from the repository root:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run check
-pnpm run fix
+pnpm check
+pnpm fix
 ```
 
 The root package manifest references Node-side tooling through the pnpm workspace catalog.
@@ -131,9 +131,9 @@ All checks exclude ignored build outputs and source caches.
 These checks run without building targets or invoking release jobs.
 Check target mapping with `go tool task manifest -- get-target-from-tag <tag>` without creating a tag.
 Render a tag child pipeline with the Jsonnet `--tla-str release_tag=<tag>` argument and one explicit target.
-Use `TAG=<target>-local pnpm run build <target>` for nonpublishing build, archive, and checksum checks.
+Use `TAG=<target>-local pnpm build <target>` for nonpublishing build, archive, and checksum checks.
 Run packaging for one target at a time because `--clean` removes only the GoReleaser `dist/packages` directory.
-The Compose service and `TAG=<target>-local pnpm run build <target>` use this same snapshot flow.
+The Compose service and `TAG=<target>-local pnpm build <target>` use this same snapshot flow.
 Compose defaults `TAG` to `local`, but never supplies a default target.
 Live release publication is separate from configuration validation.
 Node dependencies are development-only and are excluded from the Docker build context.
@@ -188,7 +188,7 @@ Do not add audit exclusions or change lint rules to hide findings.
 
 Dependency installation runs Husky's `prepare` script in this checkout.
 Husky installs the tracked `.husky/pre-commit` and `.husky/pre-push` hooks through `.husky/_`.
-The hooks invoke `pnpm run pre-commit` and `pnpm run pre-push` respectively.
+The hooks invoke `pnpm pre-commit` and `pnpm pre-push` respectively.
 Both scripts run the complete contributor checks and block Git operations when a check fails.
 Install the documented native tools before committing or pushing.
 Preserve existing hook owners through reviewed composition when adopting these hooks in an existing checkout.
