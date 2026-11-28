@@ -460,245 +460,246 @@ const workspaceRisk = (
 for (const [file, { document, lines, tokens }] of workflows) {
   const jobsEntry = fieldPair(document, document.contents, "jobs");
   const jobs = resolve(document, jobsEntry?.value);
-  if (!isMap(jobs)) {
-    continue;
-  }
-  const aliases = new Map<Node, Alias[]>();
-  visit(document, {
-    Alias(_key, alias) {
-      const definition = alias.resolve(document);
-      if (definition) {
-        const uses = aliases.get(definition);
-        if (uses) {
-          uses.push(alias);
-        } else {
-          aliases.set(definition, [alias]);
-        }
-      }
-    }
-  });
-
-  const anchorOffsets = new Map<CST.Token, number>();
-  for (const token of tokens) {
-    if (token.type === "document") {
-      CST.visit(token, ({ start, key, sep, value }) => {
-        const keyAnchor = start.find(({ type }) => type === "anchor");
-        const valueAnchor = sep?.find(({ type }) => type === "anchor");
-        if (key && keyAnchor) {
-          anchorOffsets.set(key, keyAnchor.offset);
-        }
-        if (value) {
-          const anchor = sep ? valueAnchor : keyAnchor;
-          if (anchor) {
-            anchorOffsets.set(value, anchor.offset);
+  if (isMap(jobs)) {
+    const aliases = new Map<Node, Alias[]>();
+    visit(document, {
+      Alias(_key, alias) {
+        const definition = alias.resolve(document);
+        if (definition) {
+          const uses = aliases.get(definition);
+          if (uses) {
+            uses.push(alias);
+          } else {
+            aliases.set(definition, [alias]);
           }
         }
-      });
-    }
-  }
-
-  const consumers = new Map<YAMLMap, Invocation[]>();
-  const workflowDefaults = readField(document, document.contents, "defaults");
-  const workflowRun = readField(document, workflowDefaults, "run");
-  for (const { key: jobKey, value: rawJob } of jobs.items) {
-    const job = resolve(document, rawJob);
-    const stepsEntry = fieldPair(document, job, "steps");
-    const steps = resolve(document, stepsEntry?.value);
-    const reusable = !isSeq(steps);
-    const invocations = reusable ? [rawJob] : steps.items;
-    const jobDefaults = readField(document, job, "defaults");
-    const jobRun = readField(document, jobDefaults, "run");
-    const shell =
-      readField(document, jobRun, "shell") ??
-      readField(document, workflowRun, "shell");
-    let priorRisk: string | null = null;
-    for (const rawInvocation of invocations) {
-      const invocation = resolve(document, rawInvocation);
-      const uses = fieldPair(document, invocation, "uses");
-      const resolvedReference = literal(resolve(document, uses?.value));
-      const reference =
-        typeof resolvedReference === "string" ? resolvedReference : null;
-      const precedingRisk = priorRisk;
-      if (!reusable) {
-        priorRisk ??= workspaceRisk(document, invocation, shell, reference);
       }
-      const withEntry = fieldPair(document, invocation, "with");
-      const inputs = resolve(document, withEntry?.value);
-      const structure = [
-        jobsEntry?.value,
-        rawJob,
-        stepsEntry?.value,
-        rawInvocation,
-        withEntry?.value
-      ];
-      const mappingAlias = structure.find(isAlias);
-      const workspace = reference?.startsWith("./") === true;
-      const local =
-        reference !== null && (workspace || reference.startsWith("$/"));
-      const directory =
-        local && reference !== null ? localPath(reference) : null;
-      const target =
-        reusable && local && reference !== null
-          ? reusableDefaults(reference)
-          : null;
-      let action: ReadonlyMap<string, unknown> | null | undefined;
-      let reason: string | null = null;
-      if (!reusable && reference !== null) {
-        if (!local) {
-          action = approvedActions.get(reference);
-        } else if (directory !== null) {
-          const localManifest = manifest(directory);
-          if (localManifest.kind === "ambiguous") {
-            reason = "Directory has both action.yml and action.yaml";
-          } else if (localManifest.kind === "available") {
-            reason = workspace ? precedingRisk : null;
-            if (reason === null) {
-              action = localManifest.defaults;
+    });
+
+    const anchorOffsets = new Map<CST.Token, number>();
+    for (const token of tokens) {
+      if (token.type === "document") {
+        CST.visit(token, ({ start, key, sep, value }) => {
+          const keyAnchor = start.find(({ type }) => type === "anchor");
+          const valueAnchor = sep?.find(({ type }) => type === "anchor");
+          if (key && keyAnchor) {
+            anchorOffsets.set(key, keyAnchor.offset);
+          }
+          if (value) {
+            const anchor = sep ? valueAnchor : keyAnchor;
+            if (anchor) {
+              anchorOffsets.set(value, anchor.offset);
+            }
+          }
+        });
+      }
+    }
+
+    const consumers = new Map<YAMLMap, Invocation[]>();
+    const workflowDefaults = readField(document, document.contents, "defaults");
+    const workflowRun = readField(document, workflowDefaults, "run");
+    for (const { key: jobKey, value: rawJob } of jobs.items) {
+      const job = resolve(document, rawJob);
+      const stepsEntry = fieldPair(document, job, "steps");
+      const steps = resolve(document, stepsEntry?.value);
+      const reusable = !isSeq(steps);
+      const invocations = reusable ? [rawJob] : steps.items;
+      const jobDefaults = readField(document, job, "defaults");
+      const jobRun = readField(document, jobDefaults, "run");
+      const shell =
+        readField(document, jobRun, "shell") ??
+        readField(document, workflowRun, "shell");
+      let priorRisk: string | null = null;
+      for (const rawInvocation of invocations) {
+        const invocation = resolve(document, rawInvocation);
+        const uses = fieldPair(document, invocation, "uses");
+        const resolvedReference = literal(resolve(document, uses?.value));
+        const reference =
+          typeof resolvedReference === "string" ? resolvedReference : null;
+        const precedingRisk = priorRisk;
+        if (!reusable) {
+          priorRisk ??= workspaceRisk(document, invocation, shell, reference);
+        }
+        const withEntry = fieldPair(document, invocation, "with");
+        const inputs = resolve(document, withEntry?.value);
+        const structure = [
+          jobsEntry?.value,
+          rawJob,
+          stepsEntry?.value,
+          rawInvocation,
+          withEntry?.value
+        ];
+        const mappingAlias = structure.find(isAlias);
+        const workspace = reference?.startsWith("./") === true;
+        const local =
+          reference !== null && (workspace || reference.startsWith("$/"));
+        const directory =
+          local && reference !== null ? localPath(reference) : null;
+        const target =
+          reusable && local && reference !== null
+            ? reusableDefaults(reference)
+            : null;
+        let action: ReadonlyMap<string, unknown> | null | undefined;
+        let reason: string | null = null;
+        if (!reusable && reference !== null) {
+          if (!local) {
+            action = approvedActions.get(reference);
+          } else if (directory !== null) {
+            const localManifest = manifest(directory);
+            if (localManifest.kind === "ambiguous") {
+              reason = "Directory has both action.yml and action.yaml";
+            } else if (localManifest.kind === "available") {
+              reason = workspace ? precedingRisk : null;
+              if (reason === null) {
+                action = localManifest.defaults;
+              }
             }
           }
         }
-      }
-      if (options.list === true) {
-        if (reference !== null && !target && !action) {
-          const use = structure.slice(0, -1).find(isAlias) ?? uses?.value;
-          if (isNode(use) && use.range) {
-            listEntry({
-              kind: "left-to-review",
-              ...location(file, lines, use.range[0]),
-              reference,
-              reason:
-                reason ??
-                (local
-                  ? "Local input metadata is unavailable"
-                  : "No approved metadata for this external reference")
-            });
+        if (options.list === true) {
+          if (reference !== null && !target && !action) {
+            const use = structure.slice(0, -1).find(isAlias) ?? uses?.value;
+            if (isNode(use) && use.range) {
+              listEntry({
+                kind: "left-to-review",
+                ...location(file, lines, use.range[0]),
+                reference,
+                reason:
+                  reason ??
+                  (local
+                    ? "Local input metadata is unavailable"
+                    : "No approved metadata for this external reference")
+              });
+            }
+          }
+        } else if (isMap(inputs) && inputs.items.length !== 0) {
+          const caller: Invocation = {
+            reference,
+            mappingAlias,
+            path: [
+              document.contents,
+              jobsEntry?.key,
+              jobKey,
+              stepsEntry?.key,
+              withEntry?.key,
+              ...structure
+            ],
+            matchesDefault(name, input) {
+              if (input === undefined) {
+                return false;
+              }
+              if (target) {
+                return matchesReusableDefault(target, name, input);
+              }
+              const value = action?.get(name.toLowerCase());
+              return (
+                typeof value === "string" &&
+                !value.includes("${{") &&
+                value === inputText(input)
+              );
+            }
+          };
+          const callers = consumers.get(inputs);
+          if (callers) {
+            callers.push(caller);
+          } else {
+            consumers.set(inputs, [caller]);
           }
         }
-        continue;
-      }
-      if (!isMap(inputs) || inputs.items.length === 0) {
-        continue;
-      }
-
-      const caller: Invocation = {
-        reference,
-        mappingAlias,
-        path: [
-          document.contents,
-          jobsEntry?.key,
-          jobKey,
-          stepsEntry?.key,
-          withEntry?.key,
-          ...structure
-        ],
-        matchesDefault(name, input) {
-          if (input === undefined) {
-            return false;
-          }
-          if (target) {
-            return matchesReusableDefault(target, name, input);
-          }
-          const value = action?.get(name.toLowerCase());
-          return (
-            typeof value === "string" &&
-            !value.includes("${{") &&
-            value === inputText(input)
-          );
-        }
-      };
-      const callers = consumers.get(inputs);
-      if (callers) {
-        callers.push(caller);
-      } else {
-        consumers.set(inputs, [caller]);
       }
     }
-  }
 
-  for (const [inputs, callers] of consumers) {
-    const actions = [
-      ...new Set(
-        callers.map(({ reference }) => reference ?? "unresolved action")
-      )
-    ];
-    const knownUses = new Set(
-      callers.flatMap((caller) => caller.path.filter(isAlias))
-    );
-    for (const { key, value } of inputs.items) {
-      const inputKey = resolve(document, key);
-      const inputValue = resolve(document, value);
-      const name = literal(inputKey);
-      if (typeof name !== "string" || !isScalar(inputKey)) {
-        continue;
-      }
-      const input = literal(inputValue);
-      const matching = callers.filter(({ matchesDefault }) =>
-        matchesDefault(name, input)
+    for (const [inputs, callers] of consumers) {
+      const actions = [
+        ...new Set(
+          callers.map(({ reference }) => reference ?? "unresolved action")
+        )
+      ];
+      const knownUses = new Set(
+        callers.flatMap((caller) => caller.path.filter(isAlias))
       );
-      for (const caller of matching) {
-        const { reference, mappingAlias } = caller;
-        const inputAlias = [value, key].find(isAlias);
-        const offset = (mappingAlias ?? inputAlias ?? inputKey).range?.[0];
-        if (reference === null || offset === undefined) {
-          continue;
-        }
-        const scalarIsShared =
-          (isNode(inputValue) && aliases.has(inputValue)) ||
-          aliases.has(inputKey);
-        const anchors: Anchor[] = [];
-        const nodes = new Set(
-          [...caller.path, key, value].map((node) => resolve(document, node))
-        );
-        const outsideConsumer = [...nodes].some(
-          (node) =>
-            (isMap(node) || isSeq(node)) &&
-            aliases.get(node)?.some((alias) => !knownUses.has(alias)) === true
-        );
-        let advice: Advice = "omit";
-        if (isAlias(value)) {
-          advice = "hand-edit";
-        } else if (mappingAlias !== undefined) {
-          advice = "detach";
-        } else if (
-          isAlias(key) ||
-          scalarIsShared ||
-          outsideConsumer ||
-          matching.length !== callers.length
-        ) {
-          advice = "hand-edit";
-        }
-        for (const node of nodes) {
-          if (!isNode(node) || isAlias(node) || node.anchor === undefined) {
-            continue;
+      for (const { key, value } of inputs.items) {
+        const inputKey = resolve(document, key);
+        const inputValue = resolve(document, value);
+        const name = literal(inputKey);
+        if (typeof name === "string" && isScalar(inputKey)) {
+          const input = literal(inputValue);
+          const matching = callers.filter(({ matchesDefault }) =>
+            matchesDefault(name, input)
+          );
+          for (const caller of matching) {
+            const { reference, mappingAlias } = caller;
+            const inputAlias = [value, key].find(isAlias);
+            const offset = (mappingAlias ?? inputAlias ?? inputKey).range?.[0];
+            if (reference !== null && offset !== undefined) {
+              const scalarIsShared =
+                (isNode(inputValue) && aliases.has(inputValue)) ||
+                aliases.has(inputKey);
+              const anchors: Anchor[] = [];
+              const nodes = new Set(
+                [...caller.path, key, value].map((node) =>
+                  resolve(document, node)
+                )
+              );
+              const outsideConsumer = [...nodes].some(
+                (node) =>
+                  (isMap(node) || isSeq(node)) &&
+                  aliases.get(node)?.some((alias) => !knownUses.has(alias)) ===
+                    true
+              );
+              let advice: Advice = "omit";
+              if (isAlias(value)) {
+                advice = "hand-edit";
+              } else if (mappingAlias !== undefined) {
+                advice = "detach";
+              } else if (
+                isAlias(key) ||
+                scalarIsShared ||
+                outsideConsumer ||
+                matching.length !== callers.length
+              ) {
+                advice = "hand-edit";
+              }
+              for (const node of nodes) {
+                if (
+                  isNode(node) &&
+                  !isAlias(node) &&
+                  node.anchor !== undefined
+                ) {
+                  const uses = aliases.get(node);
+                  if (
+                    uses ||
+                    (advice === "omit" &&
+                      (node === inputKey || node === inputValue))
+                  ) {
+                    const definitionOffset =
+                      (node.srcToken && anchorOffsets.get(node.srcToken)) ??
+                      node.range?.[0];
+                    if (definitionOffset !== undefined) {
+                      anchors.push({
+                        name: node.anchor,
+                        definition: location(file, lines, definitionOffset),
+                        uses: (uses ?? []).flatMap((alias) =>
+                          alias.range
+                            ? [location(file, lines, alias.range[0])]
+                            : []
+                        )
+                      });
+                    }
+                  }
+                }
+              }
+              report({
+                ...location(file, lines, offset),
+                input: name,
+                reference,
+                advice,
+                actions,
+                anchors
+              });
+            }
           }
-          const uses = aliases.get(node);
-          if (
-            !uses &&
-            (advice !== "omit" || (node !== inputKey && node !== inputValue))
-          ) {
-            continue;
-          }
-          const definitionOffset =
-            (node.srcToken && anchorOffsets.get(node.srcToken)) ??
-            node.range?.[0];
-          if (definitionOffset !== undefined) {
-            anchors.push({
-              name: node.anchor,
-              definition: location(file, lines, definitionOffset),
-              uses: (uses ?? []).flatMap((alias) =>
-                alias.range ? [location(file, lines, alias.range[0])] : []
-              )
-            });
-          }
         }
-        report({
-          ...location(file, lines, offset),
-          input: name,
-          reference,
-          advice,
-          actions,
-          anchors
-        });
       }
     }
   }
