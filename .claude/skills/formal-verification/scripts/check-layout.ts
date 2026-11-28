@@ -8,7 +8,7 @@ const topic = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const [revision, ...extra] = process.argv.slice(2);
 if (extra.length > 0 || revision?.startsWith("-")) {
   throw new Error(
-    "Usage: pnpm --filter @static-builds/formal-verification run check:layout [revision]"
+    "Usage: pnpm --filter @static-builds/formal-verification check:layout [revision]"
   );
 }
 const gitEnv = { ...process.env };
