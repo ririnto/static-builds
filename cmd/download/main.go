@@ -174,11 +174,15 @@ func download(ctx context.Context, url, destination string) (err error) {
 			fmt.Fprintln(os.Stderr, "Error:", err)
 		}
 		if err == nil {
-			info, err := os.Stat(path)
-			if err != nil || info.Size() == 0 {
-				return fmt.Errorf("downloaded file is empty: %s (from %s)", destination, url)
+			info, statErr := os.Stat(path)
+			if statErr == nil && info.Size() > 0 {
+				return os.Rename(path, destination)
 			}
-			return os.Rename(path, destination)
+			err = fmt.Errorf("downloaded file is empty: %s (from %s)", destination, url)
+			if attempt == retries || (statErr != nil && !errors.Is(statErr, os.ErrNotExist)) {
+				return err
+			}
+			fmt.Fprintln(os.Stderr, "Error:", err)
 		}
 		status := 1
 		var exit *exec.ExitError

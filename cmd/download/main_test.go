@@ -89,13 +89,17 @@ set -eu
 while [ "$1" != --output ]; do shift; done
 shift
 output=$1
+result=${DOWNLOAD_TEST_RESULT:-success}
+if [ "$result" = empty-first ] && [ ! -f requests ]; then
+    result=empty
+fi
 echo request >> requests
 printf 'partial' > "$output"
 if [ "${DOWNLOAD_TEST_HOLD:-}" = 1 ]; then
     : > started
     while [ ! -f proceed ]; do /bin/sleep 0.05; done
 fi
-case "${DOWNLOAD_TEST_RESULT:-success}" in
+case "$result" in
     failure) exit 22 ;;
     empty) : > "$output" ;;
     *) printf '%s' "${DOWNLOAD_TEST_CONTENT:-complete source}" > "$output" ;;
@@ -263,6 +267,27 @@ func TestDownloadRerun(t *testing.T) {
 	}
 }
 
+func TestDownloadRetriesEmptyResponse(t *testing.T) {
+	for _, test := range []struct {
+		result, requests string
+	}{
+		{result: "success", requests: "request\n"},
+		{result: "empty-first", requests: "request\nrequest\n"},
+	} {
+		t.Run(test.result, func(t *testing.T) {
+			root := downloadFixture(t, false)
+			command, output := downloadCommand(t, root, "DOWNLOAD_TEST_RESULT="+test.result, "DOWNLOAD_RETRIES=2", "DOWNLOAD_BASE_DELAY=0")
+			if err := command.Run(); err != nil {
+				t.Errorf("download: %v\n%s", err, output)
+			}
+			if data, err := os.ReadFile(filepath.Join(root, "requests")); err != nil || string(data) != test.requests {
+				t.Errorf("requests = %q, %v; want %q", data, err, test.requests)
+			}
+			assertDownload(t, root, "complete source")
+		})
+	}
+}
+
 func TestFailedRefreshPreservesSource(t *testing.T) {
 	for _, result := range []string{"failure", "empty"} {
 		t.Run(result, func(t *testing.T) {
@@ -271,11 +296,14 @@ func TestFailedRefreshPreservesSource(t *testing.T) {
 			if err := command.Run(); err != nil {
 				t.Fatalf("initial download: %v\n%s", err, output)
 			}
-			command, output = downloadCommand(t, root, "DOWNLOAD_TEST_RESULT="+result)
+			command, output = downloadCommand(t, root, "DOWNLOAD_TEST_RESULT="+result, "DOWNLOAD_RETRIES=2", "DOWNLOAD_BASE_DELAY=0")
 			if err := command.Run(); err == nil {
 				t.Fatalf("accepted %s download: %s", result, output)
 			}
 			assertDownload(t, root, "complete source")
+			if data, err := os.ReadFile(filepath.Join(root, "requests")); err != nil || string(data) != "request\nrequest\nrequest\n" {
+				t.Fatalf("expected initial download and two refresh attempts: %q, %v", data, err)
+			}
 			command, output = downloadCommand(t, root)
 			if err := command.Run(); err != nil {
 				t.Fatalf("rerun after failure: %v\n%s", err, output)
