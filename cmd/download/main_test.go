@@ -100,6 +100,7 @@ case "${DOWNLOAD_TEST_RESULT:-success}" in
     empty) : > "$output" ;;
     *) printf '%s' "${DOWNLOAD_TEST_CONTENT:-complete source}" > "$output" ;;
 esac
+printf 200
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -435,8 +436,11 @@ func TestDownloadRedirectPolicy(t *testing.T) {
 			}
 			tools := map[string]string{transport: executable}
 			cases := []downloadRedirectCase{
+				{name: "direct HTTPS", path: "direct", requests: 1},
 				{name: "HTTPS chain", path: "https", requests: 3},
 				{name: "HTTP downgrade", path: "downgrade", requests: 2, fails: true},
+				{name: "redirect without Location", path: "incomplete", requests: 1, fails: true},
+				{name: "partial content", path: "partial", requests: 1, fails: true},
 			}
 			if transport == "wget" {
 				for _, helper := range []string{"timeout", "gtimeout", "ssl_client", "openssl"} {
@@ -499,6 +503,13 @@ func checkDownloadRedirect(t *testing.T, transport, path string, test downloadRe
 			http.Redirect(w, r, clear.URL+"/archive", http.StatusFound)
 		case branchURL + "direct", "/archive":
 			_, _ = w.Write([]byte(downloaded))
+		case branchURL + "incomplete":
+			w.WriteHeader(http.StatusFound)
+			_, _ = w.Write([]byte("redirect response"))
+		case branchURL + "partial":
+			w.Header().Set("Content-Range", "bytes 0-6/13")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte("partial"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -532,7 +543,7 @@ func checkDownloadRedirect(t *testing.T, transport, path string, test downloadRe
 		"WGETRC="+filepath.Join(root, "wgetrc"), "NO_PROXY=*", "no_proxy=*", "http_proxy=", "https_proxy=",
 		"DOWNLOAD_CONNECT_TIMEOUT=3", "DOWNLOAD_MAX_TIME=5")
 	if err := command.Run(); (err != nil) != test.fails {
-		t.Fatalf("download error = %v, want failure %t\n%s", err, test.fails, output)
+		t.Errorf("download error = %v, want failure %t\n%s", err, test.fails, output)
 	}
 	wantArchive := downloaded
 	if test.fails {
