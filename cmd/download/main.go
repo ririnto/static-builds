@@ -132,8 +132,11 @@ func download(ctx context.Context, url, destination string) (err error) {
 			return err
 		}
 		var command *exec.Cmd
+		var responseCode strings.Builder
 		if curl != "" {
-			command = exec.CommandContext(ctx, curl, "--fail", "--location", "--proto-redir", "=https", "--silent", "--show-error", "--connect-timeout", connectTimeout, "--max-time", maxTime, "--output", path, url)
+			command = exec.CommandContext(ctx, curl, "--fail", "--location", "--proto-redir", "=https", "--silent", "--show-error",
+				"--connect-timeout", connectTimeout, "--max-time", maxTime, "--write-out", "%{response_code}", "--output", path, url)
+			command.Stdout = &responseCode
 		} else {
 			limiter, err := lookPath("timeout")
 			if err != nil {
@@ -149,10 +152,11 @@ func download(ctx context.Context, url, destination string) (err error) {
 				return fmt.Errorf("wget downloads require timeout (GNU Coreutils or BusyBox) or gtimeout")
 			}
 			command = exec.CommandContext(ctx, limiter, "-k", "1", maxTime, "wget", "--max-redirect=0", "-nv", "-T", connectTimeout, "-O", path, url)
+			command.Stdout = os.Stdout
 		}
 		// Keep ownership while an orphaned transport may still write after SIGKILL.
 		command.ExtraFiles = []*os.File{lock}
-		command.Stdout, command.Stderr = os.Stdout, os.Stderr
+		command.Stderr = os.Stderr
 		command.Cancel = func() error {
 			err := command.Process.Signal(syscall.SIGTERM)
 			if err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
@@ -164,6 +168,10 @@ func download(ctx context.Context, url, destination string) (err error) {
 		err = command.Run()
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if err == nil && curl != "" && responseCode.String() != "200" {
+			err = fmt.Errorf("unexpected HTTP response code %q (want 200)", responseCode.String())
+			fmt.Fprintln(os.Stderr, "Error:", err)
 		}
 		if err == nil {
 			info, err := os.Stat(path)
