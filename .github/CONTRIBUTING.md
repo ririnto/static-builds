@@ -12,8 +12,8 @@ Use the repository's `.markdownlint-cli2.jsonc` when running Markdown lint.
 
 ### Contributor validation
 
-The [GitHub validation workflow](workflows/check.yaml) runs Go-managed tooling checks on every pull request without building targets or publishing releases.
-The separate [build validation workflow](workflows/validate-builds.yaml) runs nonpublishing GoReleaser snapshots on build-relevant pull requests, using native amd64 for every metadata target and native arm64 for all except Vector's fixed x86_64 archive.
+The [GitHub validation workflow](workflows/check.yml) runs Go-managed tooling checks on every pull request without building targets or publishing releases.
+The separate [build validation workflow](workflows/validate-builds.yml) runs nonpublishing GoReleaser snapshots on build-relevant pull requests, using native amd64 for every metadata target and native arm64 for all except Vector's fixed x86_64 archive.
 Each matrix job downloads sources, builds and packages them in an isolated checkout and distribution directory, then uploads an architecture-named package without sharing release caches or credentials.
 Branch child pipelines start automatically and offer an optional manual build for each target.
 Tag releases run automatically.

@@ -410,7 +410,7 @@ Each target must follow this structure:
 
 5. Verify: Targets are loaded from `metadata.json`.
 
-6. Extend the tag trigger filter in [.github/workflows/release-from-tag.yaml](.github/workflows/release-from-tag.yaml) with the target's `tag_prefix` followed by `-*`.
+6. Extend the tag trigger filter in [.github/workflows/release-from-tag.yml](.github/workflows/release-from-tag.yml) with the target's `tag_prefix` followed by `-*`.
    The `resolve-target` job derives target selection from `metadata.json` through `go tool task manifest -- get-target-from-tag <tag>`.
    The tag workflow selects the target by its manifest-defined prefix.
    Keep that resolution job and its reusable release call unchanged.
@@ -475,7 +475,7 @@ Run `pnpm render:statecharts` to regenerate the SVG from the tracked Mermaid sou
 
 Push a Git tag in the [release tag format](#release-tag-format) to start the release workflow.
 
-Release tag event filters remain static in `.github/workflows/release-from-tag.yaml` as required by GitHub.
+Release tag event filters remain static in `.github/workflows/release-from-tag.yml` as required by GitHub.
 Target selection and release-file selection use `metadata.json`.
 
 ### Steps to Release
@@ -560,13 +560,13 @@ Compose and GitLab package builds use daemonless rootless BuildKit and retain lo
 
 ## CI Behavior
 
-- Build-relevant pull requests run the [nonpublishing build validation workflow](.github/workflows/validate-builds.yaml) for all metadata targets on native amd64 and all except the x86_64-only Vector target on native arm64.
+- Build-relevant pull requests run the [nonpublishing build validation workflow](.github/workflows/validate-builds.yml) for all metadata targets on native amd64 and all except the x86_64-only Vector target on native arm64.
 - Each isolated job downloads, builds with Dockerfile verification, and packages a GoReleaser snapshot before uploading an architecture-named package artifact.
 - Build validation uses read-only repository access and target/architecture-scoped GHA caches, without release credentials or shared release scopes, tag creation, or publication.
 - Archive upload includes selected release files as a workflow artifact.
 - GoReleaser creates one `.tgz` and SHA-256 checksum per tag during the build job, with publication handled separately.
-- Tag push release uses unified workflow `.github/workflows/release-from-tag.yaml`.
-- Workflow automatically determines the target from tag pattern and calls reusable template `.github/workflows/template-release.yaml`.
+- Tag push release uses unified workflow `.github/workflows/release-from-tag.yml`.
+- Workflow automatically determines the target from tag pattern and calls reusable template `.github/workflows/template-release.yml`.
 - Template builds the mapped target, scans for vulnerabilities, uploads the full `dist/<target>/` tree as an artifact, then uploads `${target}-${tag}.tgz` and `${target}-${tag}.tgz.sha256`.
 
 Selected release contents:
