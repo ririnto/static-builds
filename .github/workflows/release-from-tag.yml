@@ -44,7 +44,7 @@ jobs:
       contents: write
       packages: write
       security-events: write
-    uses: ./.github/workflows/template-release.yaml
+    uses: ./.github/workflows/template-release.yml
     with:
       target: ${{ needs.resolve-target.outputs.target }}
       tag: ${{ github.ref_name }}

@@ -3,7 +3,7 @@ name: Build Validation
 on:
   pull_request:
     paths:
-      - ".github/workflows/validate-builds.yaml"
+      - ".github/workflows/validate-builds.yml"
       - ".github/actions/setup-buildkit/**"
       - "compose.yaml"
       - ".goreleaser.yaml"
