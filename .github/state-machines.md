@@ -23,7 +23,7 @@ The model does not prove download integrity, retry liveness, or concurrent publi
 | --- | --- | --- |
 | Build task | Metadata arguments, caller-supplied client options, filtered repository context, rootless BuildKit and export. | `Taskfile.yaml` propagates failed commands before the next build phase. |
 | Docker artifact | Source, configure, compile, install, static verification, final copy. | Each target's final stage depends on its verify stage. |
-| GitHub release | Resolve tag, validate version, build, scan, package, upload, publish. | `.github/workflows/template-release.yaml` publishes only after the release job succeeds. |
+| GitHub release | Resolve tag, validate version, build, scan, package, upload, publish. | `.github/workflows/template-release.yml` publishes only after the release job succeeds. |
 | Release retry | Existing release or missing release, asset replacement or release creation. | GoReleaser owns release creation and asset replacement through `.goreleaser.yaml`. |
 | GitLab package | Eligible branch, generated configuration, manual trigger, child build, artifacts. | `.gitlab-ci.yaml` permits package generation on `main` and `feature/*`. |
 | | | Feature package versions end in `-beta`. |
