@@ -279,7 +279,9 @@ docker run --rm \
 |   +-- downloads/          # Source archives and transfer locks
 |   +-- build/<target>/     # GoReleaser intermediate binaries
 +-- dist/                   # Build outputs (gitignored)
-|   +-- <target>-<tag>.tgz  # Archive and matching .tgz.sha256 sidecar
+|   +-- packages/
+|   |   +-- <target>-<tag>.tgz
+|   |   +-- <target>-<tag>.tgz.sha256
 |   +-- <target>/           # Direct Task build output
 +-- nginx/                  # nginx Dockerfile and scripting examples
 +-- <target>/               # Build target directory
