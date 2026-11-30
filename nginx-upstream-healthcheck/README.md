@@ -39,7 +39,6 @@ It uses `backend-ca.pem` beside the configuration as an example trust bundle, wh
 Replace its resolver and backend names for your environment before using it.
 Canonical `metadata.json` selects only the binary for release packaging.
 The healthcheck profile needs no additional runtime library.
-The build verifies that HTTP health checks admit, remove, and readmit a local backend through the proxy.
 
 ## Start the image or release archive
 
@@ -256,7 +255,8 @@ The NGINX results classify the point where each probe succeeded or failed while 
 ## Build and contributor checks
 
 Build this target with `TAG=nginx-upstream-healthcheck-local go tool task snapshot -- nginx-upstream-healthcheck`.
-The Dockerfile checks static linking, executable permissions, and startup under strace before exporting the binary, configurations, and runtime identity files.
-Build verification exercises startup only, without duplicating upstream functional tests.
+Both verification stages in the [Dockerfile](Dockerfile) check executable permissions, ELF format, and static linking.
+The CentOS stage also checks that the ELF type is `EXEC` or `DYN`.
+Both stages run [`nginx -V`](https://nginx.org/en/docs/switches.html) under `strace` to confirm the binary starts and reports its version, compiler, and configure parameters.
 Run `go tool task test` and `pnpm check` from the repository root for Go command tests and contributor tooling checks.
 These checks do not establish runtime healthcheck acceptance.
