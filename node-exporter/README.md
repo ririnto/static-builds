@@ -10,7 +10,11 @@ Release tags use `node-exporter-<version>-<suffix>`.
 The binary serves Prometheus metrics at `/metrics` on HTTP port `9100` by default.
 See the upstream [collector documentation](https://github.com/prometheus/node_exporter#collectors) for platform-specific metric availability.
 
-Build a nonpublishing snapshot and inspect the executable version.
+On macOS and Windows, follow the [local Compose build instructions](../README.md#local-container-builds) with `node-exporter` as the target.
+The exported binary is a Linux executable.
+Run the `--version` command in a Linux environment that can execute the architecture selected by `BUILDKIT_PLATFORM`.
+
+On a [configured native Linux host](../README.md#prerequisites), build a nonpublishing snapshot as a non-root user and check the version.
 
 ```sh
 TAG=node-exporter-local go tool task snapshot -- node-exporter
