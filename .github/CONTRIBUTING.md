@@ -9,21 +9,23 @@ When related issues exist, link them instead of expanding a completed issue's sc
 
 Check Markdown rendering, relative links, and instruction loading paths after editing.
 Use the repository's `.markdownlint-cli2.jsonc` when running Markdown lint.
+Write one sentence per source line and at most one sentence per table cell.
+Use a GitHub Alert for an essential condition or caution.
 
 ### Contributor validation
 
 The [GitHub validation workflow](workflows/check.yml) runs Go-managed tooling checks on every pull request without building targets or publishing releases.
 The separate [build validation workflow](workflows/validate-builds.yml) runs nonpublishing GoReleaser snapshots on build-relevant pull requests, using native amd64 for every metadata target and native arm64 for all except Vector's fixed x86_64 archive.
 Each matrix job downloads sources, builds and packages them in an isolated checkout and distribution directory, then uploads an architecture-named package without sharing release caches or credentials.
-Branch child pipelines start automatically and offer an optional manual build for each target.
-Tag releases run automatically.
-Its Go jobs use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior honoring the `go.mod` directive.
+GitLab starts branch child pipelines automatically and offers an optional manual build for each target.
+GitLab tag releases run automatically.
+GitLab Go jobs use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior honoring the `go.mod` directive.
 The GitLab package component invokes GoReleaser, after the shared rootless Task driver completes without Docker-in-Docker.
 GitLab reuses signed APK downloads in its declared `APK_CACHE_DIR`, isolated by runner, while refreshing repository indexes on every job.
 Node, pnpm, and Java checks run through local contributor hooks.
-It also supports manual runs.
-The GitHub job runs these checks.
-GitLab runs the same checks through `go tool task` before generating its package pipeline:
+The GitHub validation workflow also supports manual runs.
+GitHub and GitLab run the following checks through `go tool task`.
+GitLab completes these checks before generating its package pipeline.
 
 - Go module checks
 - Go tests
@@ -116,11 +118,16 @@ Markdown validation uses pnpm and markdownlint-cli2, including the `code-block-s
 - Jsonnet formatting through the Go-managed Task entrypoint
 - Ultracite fixes
 
-Markdownlint loads the local Markdownlint rules through `customRules`, applying the shared Markdownlint baseline with the repository's stricter exceptions.
+Markdownlint loads the shared profile's custom checks through `customRules`.
+See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) for the copied assets and local rule behavior.
+The `docs/prose-format` rule reports sentence and semicolon joins in English prose and checks table cells individually.
+The `docs/no-relative-skill-links` rule reports relative destinations that name a `SKILL.md` file.
+`check:typescript-scripts` reports tracked or unignored `.cjs` and `.mjs` files without a documented exception.
+`check:test-markdown-rules` runs the local rule behavior tests.
 The `docs/no-box-drawing` rule reports the first Unicode box-drawing character per line, including fenced code, without automatic replacements.
 The `docs/no-em-dash` rule rejects em dashes in text tokens while skipping code spans, code blocks, HTML tokens, and image alt text.
-Static Builds retains the default `single-title` front matter check, which is stricter than the shared baseline.
-Static Builds keeps the stricter table HTML exception by allowing only `br` inside table markup while the shared baseline also allows `code`.
+Static Builds retains the default `single-title` front matter check.
+Static Builds allows `br` as inline HTML in tables and rejects `code`.
 The local `docs/table-separators` rule requires exactly three hyphens in each table delimiter cell.
 It preserves alignment colons and fixes only the delimiter hyphens.
 `check:test` runs the Go tests.
@@ -157,8 +164,6 @@ The same configuration loads repository-owned plugins from `plugins/` to check f
 The test spacing rule recognizes registrations imported from Vitest, Jest globals, and Bun, but does not recognize `node:test` registrations.
 `oxlint.config.ts` enables type-aware lint for both `check:ultracite` and `fix:ultracite`.
 `check:typescript` checks those TypeScript files through `tsconfig.json` and the Node LTS compiler preset.
-
-The table maps effective enforcement to engineering qualities rather than adding another prose rule set.
 
 | Pillar | Effective enforcement | Applicable scope and rationale |
 | --- | --- | --- |

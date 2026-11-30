@@ -23,21 +23,19 @@ This target builds a static PIE `haproxy` binary for musl-based deployments.
 
 ### Runtime/Packaging Profile
 
-- Default runtime tunables and enabled features are captured in [Runtime Introspection Output](#runtime-introspection-output) from `haproxy -vv`.
-- OpenTelemetry is provided by the external HAProxy OpenTelemetry addon.
-  HAProxy's native `USE_OT` option is not enabled, so `Feature list` reports `-OT` while the runtime filter list includes `[OTEL] opentelemetry`.
+- `haproxy -vv` reports the defaults and enabled features in [Runtime Introspection Output](#runtime-introspection-output).
+- The external HAProxy OpenTelemetry addon provides OpenTelemetry support.
+- HAProxy's native `USE_OT` option is not enabled, so `Feature list` reports `-OT` while the runtime filter list includes `[OTEL] opentelemetry`.
 - `BACKTRACE` is inherited from the `linux-musl` target defaults.
-  `USE_BACKTRACE` is not explicitly set in this target Dockerfile, but `Feature list` reports `+BACKTRACE`.
+- `Feature list` reports `+BACKTRACE` without an explicit `USE_BACKTRACE` setting in the Dockerfile.
 - `THREAD_DUMP` is inherited from the `linux-musl` target defaults.
-  `USE_THREAD_DUMP` is not explicitly set in this target Dockerfile, but `Feature list` reports `+THREAD_DUMP`.
+- `Feature list` reports `+THREAD_DUMP` without an explicit `USE_THREAD_DUMP` setting in the Dockerfile.
 
 ### Private Build Inputs
 
 - Source archives listed in root `metadata.json` are the `.cache/downloads/haproxy/` prefetch inputs for this target.
-- APK packages remain the package-registry inputs.
-  `c-ares-dev`, `curl-dev`, `curl-static`, and `pkgconf` are consumed from APK packages, not from `.cache/downloads/haproxy/` source archives.
+- The package registry supplies `c-ares-dev`, `curl-dev`, `curl-static`, and `pkgconf` as APK packages outside the `.cache/downloads/haproxy/` source cache.
 - `pkg-config` only reads local `.pc` metadata from APK packages and `/opt/lib/pkgconfig`.
-  It is not a source download path.
 - The OpenTelemetry dependency stages use C++17 and the SDK's `OTELCPP_*` CMake options.
 - The wrapper's bundled SDK patches also apply to the SDK version selected in `metadata.json`.
 - rapidyaml's source archive extracts into `rapidyaml.v<version>`.
@@ -58,12 +56,15 @@ This target builds a static PIE `haproxy` binary for musl-based deployments.
 - Lua support, the Prometheus exporter, QUIC, KTLS, and shared-memory runtime support are approved parts of this target's runtime profile.
 - The release artifact for this target is limited to the static `sbin/haproxy` binary.
 - OTLP network export supports HTTP only.
-  Existing local-file and other HTTP-based exporters remain available.
+- Existing local-file and other HTTP-based exporters remain available.
 
 ## OTLP over HTTP
 
 Use `otlp_http` in the OpenTelemetry YAML configuration referenced by the HAProxy filter.
-The collector must enable its OTLP/HTTP receiver.
+
+> [!IMPORTANT]
+> Enable the OTLP/HTTP receiver on the collector.
+
 For trace export, set the endpoint to the collector's `/v1/traces` URL, normally on port 4318.
 For example:
 

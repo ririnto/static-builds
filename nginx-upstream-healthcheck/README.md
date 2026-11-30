@@ -95,7 +95,9 @@ Use the HTTP examples in [nginx.conf](examples/config/nginx.conf).
 
 Replace the resolver, backend names, CA file, and listener addresses for your environment.
 Healthcheck TLS settings and proxy TLS settings are independent.
-Keep certificate and hostname verification enabled for HTTPS backends.
+
+> [!IMPORTANT]
+> Keep certificate and hostname verification enabled for HTTPS backends.
 
 | Type | Probe behavior |
 | --- | --- |
@@ -122,9 +124,14 @@ HTTP `type=tls` succeeds after a verified handshake and does not synthesize an H
 | `concurrency` | Limits simultaneous probes within the upstream group. |
 | `shm_size` | Sets the shared health state size for the upstream group. |
 
-The HTTP check interval defaults to five seconds and the timeout defaults to one second.
-The default failure threshold is three checks and the recovery threshold is two checks.
-The default concurrency is 16 probes and the health state zone defaults to one mebibyte.
+The HTTP checks use these defaults.
+
+- Check interval of five seconds
+- Timeout of one second
+- Failure threshold of three checks
+- Recovery threshold of two checks
+- Concurrency of 16 probes
+- Health state zone of one mebibyte
 
 For HTTP and stream checks with `interval=N`, worker zero scans for due probes on scheduling ticks spaced N apart.
 A probe that completes after its scheduling tick re-arms its next due time from completion time, plus N.

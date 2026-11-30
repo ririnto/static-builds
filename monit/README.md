@@ -7,18 +7,18 @@ This target builds a static PIE `monit` binary and links required libraries stat
 ### Build Options (Explicit)
 
 - Configure options: `--without-pam` and `--with-largefiles`.
-- Build output is a static PIE `${TARGET_PREFIX}/bin/monit` from `src` and `libmonit/src` archives.
+- The build links the `src` and `libmonit/src` archives into the static PIE `${TARGET_PREFIX}/bin/monit`.
 - Static linkage explicitly includes OpenSSL (`libssl.a`, `libcrypto.a`) and zlib (`libz.a`).
 
 ### Runtime/Packaging Snapshot
 
-- Build-feature summary and command surface are captured in [Runtime Introspection Output](#runtime-introspection-output) with `monit -V` and `monit -h`.
+- The [Runtime Introspection Output](#runtime-introspection-output) records build features from `monit -V` and available commands from `monit -h`.
 
 ## Allowed Target-Specific Variations
 
 - This target relinks built object archives into a final static PIE `bin/monit` binary instead of relying only on the default upstream install output.
 - Static linkage against OpenSSL and zlib archives is an approved part of this target profile.
-- The approved release artifact for this target is `bin/monit`.
+- The release archive contains `bin/monit`.
 
 ## Runtime Defaults
 
@@ -70,6 +70,7 @@ The following details about the historical capture are unknown:
 - Release tag
 - Exact invocation
 - Host or container environment
+
 The source-backed commands below capture the same introspection surfaces, but do not establish how the historical output was collected.
 
 ### Regenerate the snapshot
@@ -95,6 +96,7 @@ Record these details with any replacement output:
 - Build environment
 - Exact commands
 - Results
+
 Preserve errors and distinguish build results from the host captures above.
 A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
 The historical output below has been preserved without running these commands for this documentation change.

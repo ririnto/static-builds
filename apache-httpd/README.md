@@ -14,7 +14,10 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
   - `--enable-proxy-http2`
   - `--enable-remoteip`
   - `--enable-rewrite`
-- Compression: `--enable-deflate` and `--enable-brotli`.
+- Compression:
+
+  - `--enable-deflate`
+  - `--enable-brotli`
 - Proxy/load-balancer stack:
 
   - `--enable-proxy`
@@ -24,8 +27,12 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
   - `--enable-lbmethod-byrequests`
   - `--enable-lbmethod-bytraffic`
   - `--enable-lbmethod-bybusyness`
-- Static packaging policy: `--enable-so=no`, `--enable-mods-static=few`, and `--disable-autoindex`.
-- Utility inclusion: `rotatelogs` is enabled with `--enable-static-rotatelogs`.
+- Static packaging:
+
+  - `--enable-so=no`
+  - `--enable-mods-static=few`
+  - `--disable-autoindex`
+- `--enable-static-rotatelogs` includes `rotatelogs`.
 - `rotatelogs` has no version-output option, so build verification inspects its static ELF artifact without running log rotation.
 
 ### Runtime/Packaging Snapshot
@@ -37,7 +44,7 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
 - This target MAY release both `bin/httpd` and `bin/rotatelogs` as one approved packaging profile.
 - The target directory name remains `apache-httpd`, but release tags use the `httpd-` prefix.
 - Running `httpd -M` may report an FQDN warning in some environments.
-  Treat `httpd -l` as the authoritative compiled-module inventory for this target.
+- Treat `httpd -l` as the authoritative compiled-module inventory for this target.
 
 ## How to Verify
 
@@ -67,6 +74,7 @@ The following details about the historical capture are unknown:
 - Release tag
 - Exact invocation
 - Host or container environment
+
 The source-backed commands below capture the same introspection surfaces, but do not establish how the historical output was collected.
 
 ### Regenerate the snapshot
@@ -96,6 +104,7 @@ Record these details with any replacement output:
 - Build environment
 - Exact commands
 - Results
+
 Preserve errors and distinguish build results from the host captures above.
 A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
 The historical output below has been preserved without running these commands for this documentation change.

@@ -4,16 +4,17 @@ This target packages the upstream `x86_64-unknown-linux-musl` Vector binary as a
 Review the [0.59.0 upgrade guide](https://vector.dev/releases/0.59.0/), [0.60.0 upgrade guide](https://vector.dev/releases/0.60.0/), and [0.61.0 upgrade guide](https://vector.dev/highlights/2026-10-29-0-61-0-upgrade-guide/) before upgrading consumer configurations.
 Vector 0.60.0 removes `datadog_metrics.series_api_version: v1` and requires an explicit InfluxDB sink `version`.
 Vector 0.61.0 defaults scheme-less Vector sink endpoints to HTTPS.
-For plaintext destinations, explicitly specify `http://` in `address` or `routing.endpoints`.
+
+> [!IMPORTANT]
+> For plaintext destinations, specify `http://` in `address` or `routing.endpoints`.
 
 ## Modules and Features
 
 ### Build Options (Explicit)
 
-- `vector/Dockerfile` does not compile from source.
-  It unpacks the upstream `x86_64-unknown-linux-musl` release tarball.
-- Packaged binary path is `${TARGET_PREFIX}/bin/vector`.
-- Because the upstream release binary is reused, source/transform/sink availability is determined by that release.
+- `vector/Dockerfile` unpacks the upstream `x86_64-unknown-linux-musl` release tarball.
+- The build installs the binary at `${TARGET_PREFIX}/bin/vector`.
+- The upstream release determines the available sources, transforms, and sinks.
 
 ### Runtime/Packaging Snapshot
 
@@ -75,6 +76,7 @@ The following details about the historical capture are unknown:
 - Release tag
 - Exact invocation
 - Host or container environment
+
 The source-backed commands below capture the same introspection surfaces, but do not establish how the historical output was collected.
 
 ### Regenerate the snapshot
@@ -100,6 +102,7 @@ Record these details with any replacement output:
 - Build environment
 - Exact commands
 - Results
+
 Preserve errors and distinguish build results from the host captures above.
 A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
 The historical output below has been preserved without running these commands for this documentation change.
