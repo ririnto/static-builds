@@ -318,7 +318,10 @@ func (t *Target) render(remainder string, index int, field string) (string, erro
 		remainder = rest
 	}
 	output.WriteString(remainder)
-	return output.String(), nil
+	if output.Len() > 0 {
+		return output.String(), nil
+	}
+	return "", fmt.Errorf("target '%s' downloads[%d].%s is empty", t.Name, index, field)
 }
 
 // RenderDownloads substitutes environment placeholders in source records.

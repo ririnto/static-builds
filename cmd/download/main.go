@@ -248,10 +248,8 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	for record := range slices.Values(downloads) {
-		if record.URL != "" && record.Name != "" {
-			if err := download(ctx, record.URL, filepath.Join(root, ".cache", "downloads", cli.Target, record.Name)); err != nil {
-				return err
-			}
+		if err := download(ctx, record.URL, filepath.Join(root, ".cache", "downloads", cli.Target, record.Name)); err != nil {
+			return err
 		}
 	}
 	return nil
