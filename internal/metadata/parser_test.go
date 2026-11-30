@@ -43,6 +43,14 @@ func TestLoadPreservesOrderedQueries(t *testing.T) {
 	if err != nil || !slices.Equal(downloads, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}) {
 		t.Fatalf("downloads = %#v, error = %v", downloads, err)
 	}
+	target, err = data.Target("alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloads, err = target.RenderDownloads()
+	if err != nil || len(downloads) != 0 {
+		t.Fatalf("downloads = %#v, error = %v; want no downloads", downloads, err)
+	}
 }
 
 func TestTargetFromTag(t *testing.T) {
@@ -123,10 +131,12 @@ func TestDownloadPlaceholderErrors(t *testing.T) {
 	}{
 		{name: "unknown URL placeholder", downloads: []metadata.Download{{URL: "{MISSING}", Name: "source"}}, wantErr: "downloads[1].url"},
 		{name: "unknown second name placeholder", downloads: []metadata.Download{{URL: "{VERSION}", Name: "first"}, {URL: "{VERSION}", Name: "{MISSING}"}}, wantErr: "downloads[2].name"},
+		{name: "empty URL", downloads: []metadata.Download{{Name: "source"}}, wantErr: "downloads[1].url is empty"},
+		{name: "empty rendered name", downloads: []metadata.Download{{URL: "{VERSION}", Name: "first"}, {URL: "{VERSION}", Name: "{EMPTY}"}}, wantErr: "downloads[2].name is empty"},
 	}) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}}, Downloads: test.downloads}
+			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}, {Key: "EMPTY", Value: ""}}, Downloads: test.downloads}
 			downloads, err := target.RenderDownloads()
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) || downloads != nil {
 				t.Fatalf("downloads = %#v, error = %v; want %s", downloads, err, test.wantErr)

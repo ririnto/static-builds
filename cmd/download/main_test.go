@@ -267,6 +267,36 @@ func TestDownloadRerun(t *testing.T) {
 	}
 }
 
+func TestDownloadRejectsEmptySourceFields(t *testing.T) {
+	for _, test := range []struct {
+		name, url, archive, field string
+	}{
+		{name: "empty URL", archive: "other.tar.gz", field: "url"},
+		{name: "empty name", url: "https://example.invalid/other", field: "name"},
+		{name: "URL renders empty", url: "{EMPTY}", archive: "other.tar.gz", field: "url"},
+		{name: "name renders empty", url: "https://example.invalid/other", archive: "{EMPTY}", field: "name"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := downloadFixture(t, false)
+			data := fmt.Sprintf(`{"fixture":{"env":{"EMPTY":""},"downloads":[{"url":"https://example.invalid/source.tar.gz","name":"source.tar.gz"},{"url":%q,"name":%q}]}}`, test.url, test.archive)
+			if err := os.WriteFile(filepath.Join(root, "metadata.json"), []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			command, output := downloadCommand(t, root)
+			if err := command.Run(); err == nil || !strings.Contains(output.String(), "target 'fixture'") ||
+				!strings.Contains(output.String(), "downloads[2]."+test.field) {
+				t.Errorf("download error = %v, output = %s; want empty %s diagnostic", err, output, test.field)
+			}
+			if _, err := os.Stat(filepath.Join(root, "requests")); !os.IsNotExist(err) {
+				t.Errorf("transport ran before record validation: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".cache", "downloads", "fixture", "source.tar.gz")); !os.IsNotExist(err) {
+				t.Errorf("archive exists after invalid metadata: %v", err)
+			}
+		})
+	}
+}
+
 func TestDownloadRetriesEmptyResponse(t *testing.T) {
 	for _, test := range []struct {
 		result, requests string
