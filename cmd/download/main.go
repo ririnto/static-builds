@@ -132,11 +132,12 @@ func download(ctx context.Context, url, destination string) (err error) {
 			return err
 		}
 		var command *exec.Cmd
-		var responseCode strings.Builder
+		var curlStatus, wgetLog strings.Builder
 		if curl != "" {
 			command = exec.CommandContext(ctx, curl, "--fail", "--location", "--proto-redir", "=https", "--silent", "--show-error",
 				"--connect-timeout", connectTimeout, "--max-time", maxTime, "--write-out", "%{response_code}", "--output", path, url)
-			command.Stdout = &responseCode
+			command.Stdout = &curlStatus
+			command.Stderr = os.Stderr
 		} else {
 			limiter, err := lookPath("timeout")
 			if err != nil {
@@ -151,12 +152,13 @@ func download(ctx context.Context, url, destination string) (err error) {
 			if limiter == "" {
 				return fmt.Errorf("wget downloads require timeout (GNU Coreutils or BusyBox) or gtimeout")
 			}
-			command = exec.CommandContext(ctx, limiter, "-k", "1", maxTime, "wget", "--max-redirect=0", "-nv", "-T", connectTimeout, "-O", path, url)
+			command = exec.CommandContext(ctx, limiter, "-k", "1", maxTime, "wget", "--max-redirect=0", "--server-response", "--no-quiet",
+				"--verbose", "--no-show-progress", "-T", connectTimeout, "-O", path, url)
 			command.Stdout = os.Stdout
+			command.Stderr = &wgetLog
 		}
 		// Keep ownership while an orphaned transport may still write after SIGKILL.
 		command.ExtraFiles = []*os.File{lock}
-		command.Stderr = os.Stderr
 		command.Cancel = func() error {
 			err := command.Process.Signal(syscall.SIGTERM)
 			if err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, syscall.ESRCH) {
@@ -169,8 +171,24 @@ func download(ctx context.Context, url, destination string) (err error) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err == nil && curl != "" && responseCode.String() != "200" {
-			err = fmt.Errorf("unexpected HTTP response code %q (want 200)", responseCode.String())
+		responseCode := curlStatus.String()
+		var inWgetResponse bool
+		for line := range strings.Lines(wgetLog.String()) {
+			if strings.HasPrefix(line, "  ") {
+				if !inWgetResponse {
+					responseCode = ""
+					if fields := strings.Fields(line); len(fields) >= 2 && strings.HasPrefix(fields[0], "HTTP/") {
+						responseCode = fields[1]
+					}
+				}
+				inWgetResponse = true
+			} else {
+				inWgetResponse = false
+				fmt.Fprint(os.Stderr, line)
+			}
+		}
+		if err == nil && responseCode != "200" {
+			err = fmt.Errorf("unexpected HTTP response code %q (want 200)", responseCode)
 			fmt.Fprintln(os.Stderr, "Error:", err)
 		}
 		if err == nil {

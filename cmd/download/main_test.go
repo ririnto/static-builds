@@ -519,6 +519,7 @@ func TestDownloadRedirectPolicy(t *testing.T) {
 						{name: "direct HTTPS", path: "direct", requests: 1},
 						{name: "redirect refused", path: "https", requests: 1, fails: true},
 						{name: "downgrade refused", path: "downgrade", requests: 1, fails: true},
+						{name: "partial content", path: "partial", requests: 1, fails: true},
 					}
 				}
 			}
@@ -607,7 +608,7 @@ func checkDownloadRedirect(t *testing.T, transport, path string, test downloadRe
 	if test.fails {
 		wantArchive = previous
 		if transport == "wget" && (!strings.Contains(output.String(), "--max-redirect=0") || !strings.Contains(output.String(), "Use curl")) {
-			t.Fatalf("missing wget policy diagnostic: %s", output)
+			t.Errorf("missing wget policy diagnostic: %s", output)
 		}
 	}
 	assertDownload(t, root, wantArchive)
