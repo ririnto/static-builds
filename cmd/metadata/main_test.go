@@ -1,7 +1,7 @@
 package main
 
 import (
-	"io"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +15,10 @@ func TestManifestQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("METADATA_PATH_OVERRIDE", path)
+	binary := filepath.Join(t.TempDir(), "metadata.exe")
+	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build metadata: %v\n%s", err, output)
+	}
 	for test := range slices.Values([]struct{ query, argument, want string }{
 		{"get-env", "healthcheck", "NGINX_VERSION=1.30.6\n"},
 		{"get-official-version", "healthcheck", "1.30.6\n"},
@@ -24,30 +28,39 @@ func TestManifestQueries(t *testing.T) {
 		{"get-downloads", "healthcheck", "https://example.invalid/nginx-1.30.6.tar.gz\tnginx-1.30.6.tar.gz\n"},
 	}) {
 		t.Run(test.query, func(t *testing.T) {
-			reader, writer, err := os.Pipe()
+			output := filepath.Join(t.TempDir(), "stdout")
+			writable, err := os.Create(output)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() {
-				if err := reader.Close(); err != nil {
-					t.Error(err)
-				}
-			}()
-			previous := os.Stdout
-			os.Stdout = writer
-			defer func() {
-				os.Stdout = previous
-			}()
-			err = run([]string{test.query, test.argument})
-			if err := writer.Close(); err != nil {
-				t.Fatal(err)
+			command := exec.CommandContext(t.Context(), binary, test.query, test.argument)
+			command.Stdout = writable
+			command.Stderr = os.Stderr
+			err = command.Run()
+			if closeErr := writable.Close(); closeErr != nil {
+				t.Fatal(closeErr)
 			}
 			if err != nil {
-				t.Fatal(err)
+				t.Fatalf("writable stdout: %v", err)
 			}
-			data, err := io.ReadAll(reader)
+			data, err := os.ReadFile(output)
 			if err != nil || string(data) != test.want {
 				t.Fatalf("output = %q, error = %v; want %q", data, err, test.want)
+			}
+
+			readOnly, err := os.Open(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			command = exec.CommandContext(t.Context(), binary, test.query, test.argument)
+			command.Stdout = readOnly
+			command.Stderr = os.Stderr
+			err = command.Run()
+			if closeErr := readOnly.Close(); closeErr != nil {
+				t.Fatal(closeErr)
+			}
+			if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() <= 0 {
+				t.Fatalf("read-only stdout: got %v, want nonzero exit status", err)
 			}
 		})
 	}
