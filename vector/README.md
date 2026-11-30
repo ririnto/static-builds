@@ -26,6 +26,28 @@ For plaintext destinations, explicitly specify `http://` in `address` or `routin
 - The approved release artifact for this target is `bin/vector`.
 - The available sources, transforms, sinks, and enrichment tables are defined by the upstream release selected in `metadata.json`.
 
+## Run the image
+
+The final image in the [Dockerfile](Dockerfile) starts from `scratch` and contains no Vector configuration or operating system CA bundle.
+Mount a configuration file at `/etc/vector/vector.yaml`, the image's default configuration path.
+To use another path, mount the file at that path inside the container.
+Pass `--config` and that path after the image name, for example `--config /etc/vector/custom.yaml`.
+
+For TLS connections that use OpenSSL's default trust store, mount a trusted PEM CA bundle and set `SSL_CERT_FILE` to the bundle's path inside the container.
+Use a bundle that contains the CA certificates needed to verify the peer.
+Keep certificate verification enabled.
+See the [Vector TLS documentation](https://vector.dev/docs/reference/configuration/tls/) for how Vector locates trusted certificates.
+
+For example, run the image tagged `vector-static:local` from a directory containing `vector.yaml` and `ca-bundle.pem`:
+
+```bash
+docker run --rm \
+  --mount "type=bind,source=$(pwd)/vector.yaml,target=/etc/vector/vector.yaml,readonly" \
+  --mount "type=bind,source=$(pwd)/ca-bundle.pem,target=/etc/vector/ca-bundle.pem,readonly" \
+  --env SSL_CERT_FILE=/etc/vector/ca-bundle.pem \
+  vector-static:local
+```
+
 ## How to Verify
 
 > [!NOTE]
