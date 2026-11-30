@@ -32,8 +32,8 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(target.Name)
-		return nil
+		_, err = fmt.Println(target.Name)
+		return err
 	}
 	target, err := data.Target(cli.Argument)
 	if err != nil {
@@ -46,27 +46,33 @@ func run(args []string) error {
 			return err
 		}
 		for entry := range slices.Values(entries) {
-			fmt.Printf("%s=%s\n", entry.Key, entry.Value)
+			if _, err := fmt.Printf("%s=%s\n", entry.Key, entry.Value); err != nil {
+				return err
+			}
 		}
 	case "get-official-version":
 		version, err := target.OfficialVersion()
 		if err != nil {
 			return err
 		}
-		fmt.Println(version)
+		_, err = fmt.Println(version)
+		return err
 	case "get-tag-prefix":
 		prefix, err := target.Prefix()
 		if err != nil {
 			return err
 		}
-		fmt.Println(prefix)
+		_, err = fmt.Println(prefix)
+		return err
 	case "get-release-files":
 		files, err := target.Files()
 		if err != nil {
 			return err
 		}
 		for file := range slices.Values(files) {
-			fmt.Println(file)
+			if _, err := fmt.Println(file); err != nil {
+				return err
+			}
 		}
 	case "get-downloads":
 		downloads, err := target.RenderDownloads()
@@ -74,7 +80,9 @@ func run(args []string) error {
 			return err
 		}
 		for download := range slices.Values(downloads) {
-			fmt.Printf("%s\t%s\n", download.URL, download.Name)
+			if _, err := fmt.Printf("%s\t%s\n", download.URL, download.Name); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
