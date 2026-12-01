@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -86,7 +87,13 @@ func downloadFixture(t *testing.T, branch bool) string {
 	// Substitute only the external transport; exercise main, metadata, locking and publication.
 	if err := os.WriteFile(filepath.Join(root, "curl"), []byte(`#!/bin/sh
 set -eu
-while [ "$1" != --output ]; do shift; done
+while [ "$1" != --output ]; do
+    if [ "$1" = --max-time ]; then
+        printf '%s\n' "$2" > max-time
+        shift
+    fi
+    shift
+done
 shift
 output=$1
 result=${DOWNLOAD_TEST_RESULT:-success}
@@ -337,6 +344,78 @@ func TestFailedRefreshPreservesSource(t *testing.T) {
 			command, output = downloadCommand(t, root)
 			if err := command.Run(); err != nil {
 				t.Fatalf("rerun after failure: %v\n%s", err, output)
+			}
+		})
+	}
+}
+
+func TestDownloadMaxTime(t *testing.T) {
+	for _, transport := range []string{"curl", "wget"} {
+		t.Run(transport, func(t *testing.T) {
+			for _, test := range []struct {
+				name, value, want string
+			}{
+				{name: "zero", value: "0"},
+				{name: "decimal zero", value: "0.0"},
+				{name: "negative", value: "-1"},
+				{name: "nonnumeric", value: "invalid"},
+				{name: "NaN", value: "NaN"},
+				{name: "infinity", value: "Inf"},
+				{name: "submillisecond", value: "0.0009"},
+				{name: "fractional", value: "0.250", want: "0.250"},
+				{name: "default", want: "300"},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					root := downloadFixture(t, true)
+					if transport == "wget" {
+						if err := os.Remove(filepath.Join(root, "curl")); err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(filepath.Join(root, "timeout"), []byte(`#!/bin/sh
+set -eu
+echo request >> requests
+printf '%s\n' "$3" > max-time
+shift 4
+while [ "$1" != -O ]; do shift; done
+printf 'complete source' > "$2"
+printf '  HTTP/1.1 200 OK\n' >&2
+`), 0700); err != nil {
+							t.Fatal(err)
+						}
+					}
+					archive := filepath.Join(root, ".cache", "downloads", "fixture", "source.tar.gz")
+					if err := os.MkdirAll(filepath.Dir(archive), 0755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(archive, []byte("previous source"), 0600); err != nil {
+						t.Fatal(err)
+					}
+					command, output := downloadCommand(t, root)
+					command.Env = slices.DeleteFunc(command.Env, func(entry string) bool {
+						return strings.HasPrefix(entry, "DOWNLOAD_MAX_TIME=")
+					})
+					if test.value != "" {
+						command.Env = append(command.Env, "DOWNLOAD_MAX_TIME="+test.value)
+					}
+					err := command.Run()
+					if test.want == "" {
+						if err == nil || !strings.Contains(output.String(), "DOWNLOAD_MAX_TIME") {
+							t.Errorf("download error = %v, output = %s; want DOWNLOAD_MAX_TIME diagnostic", err, output)
+						}
+						if _, err := os.Stat(filepath.Join(root, "requests")); !os.IsNotExist(err) {
+							t.Errorf("transport ran with invalid time: %v", err)
+						}
+						assertDownload(t, root, "previous source")
+						return
+					}
+					if err != nil {
+						t.Fatalf("download: %v\n%s", err, output)
+					}
+					if data, err := os.ReadFile(filepath.Join(root, "max-time")); err != nil || string(data) != test.want+"\n" {
+						t.Errorf("transport time = %q, %v; want %q", data, err, test.want)
+					}
+					assertDownload(t, root, "complete source")
+				})
 			}
 		})
 	}
