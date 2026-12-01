@@ -501,15 +501,12 @@ glibc 링커는 `getgrgid`, `getgrnam`, `getpwnam`, `getaddrinfo`의 NSS 경로�
 
 #### 소스와 빌더
 
-빌더는 다음 arm64 매니페스트를 사용했다.
-Go와 GCC 빌더는 원본과 플랫폼별 다이제스트가 같은 공개 미러에서 가져왔다. [Google Artifact Registry 공개 미러](https://cloud.google.com/artifact-registry/docs/pull-cached-dockerhub-images)
-기록한 다이제스트는 실험 재현에 사용한다.
+당시 arm64 실험은 다음 이미지 태그를 사용했다.
+현재 dnsmasq glibc 빌드 명령은 [대상 문서](dnsmasq/README.md#glibc-static-pie-candidate)에 있다.
 
-| 이미지 및 출처 | arm64 다이제스트 |
-| --- | --- |
-| `mirror.gcr.io/library/golang:1-alpine` | `sha256:e8e55b7bf3a0faeba720580aa7e4acc04d516e424a5b275eee4f55e98f28dffd` |
-| `mirror.gcr.io/library/alpine:3.23.8` | `sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd` |
-| `debian:11.11-slim` | `sha256:29e60bc6b8355ce47307cecadb843f25c9a1ee332ed8458039cc435262677bdc` |
+- `mirror.gcr.io/library/golang:1-alpine`
+- `mirror.gcr.io/library/alpine:3.23.8`
+- `debian:11.11-slim`
 
 다음 명령은 저장소 루트에서 실행한다.
 
@@ -528,7 +525,7 @@ Go와 GCC 빌더는 원본과 플랫폼별 다이제스트가 같은 공개 미�
 #### Apache Exporter 1.1.3 순수 Go 빌드
 
 ```sh
-docker run --rm --name static-builds-271-go-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/golang:1-alpine@sha256:e8e55b7bf3a0faeba720580aa7e4acc04d516e424a5b275eee4f55e98f28dffd sh -ec '
+docker run --rm --name static-builds-271-go-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/golang:1-alpine sh -ec '
   apk add --no-cache git binutils strace
   mkdir -p /build/apache_exporter-1.1.3
   tar -xzf /evidence/apache-exporter-1.1.3.tar.gz --strip-components=1 -C /build/apache_exporter-1.1.3
@@ -542,7 +539,7 @@ docker run --rm --name static-builds-271-go-build --pull=missing --platform linu
 '
 ```
 
-#### Debian 11 glibc sysroot
+#### Debian 11 glibc sysroot 실험 기록
 
 이전 호환성 기준에 맞춰 Debian 11에서 sysroot를 추출한다. [Debian 릴리스 목록](https://www.debian.org/releases/)
 기본 `apt-get download libc6-dev linux-libc-dev libgcc-10-dev`는 보안 저장소의 패키지 두 개에서 HTTP 404를 받아 `100`으로 종료했다.
@@ -550,7 +547,7 @@ docker run --rm --name static-builds-271-go-build --pull=missing --platform linu
 APT는 `_apt`의 다운로드 디렉터리 접근 경고도 기록했다.
 
 ```sh
-docker run --rm --name static-builds-271-debian-sysroot --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" debian:11.11-slim@sha256:29e60bc6b8355ce47307cecadb843f25c9a1ee332ed8458039cc435262677bdc sh -ec '
+docker run --rm --name static-builds-271-debian-sysroot --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" debian:11.11-slim sh -ec '
   apt-get update
   mkdir -p /work /evidence/glibc-sysroot
   cd /work
@@ -563,10 +560,10 @@ docker run --rm --name static-builds-271-debian-sysroot --pull=missing --platfor
 '
 ```
 
-#### dnsmasq 2.93의 GCC와 glibc 빌드
+#### dnsmasq 2.93의 GCC와 glibc 실험 기록
 
 ```sh
-docker run --rm --name static-builds-271-gcc-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/alpine:3.23.8@sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd sh -ec '
+docker run --rm --name static-builds-271-gcc-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/alpine:3.23.8 sh -ec '
   apk add --no-cache build-base coreutils binutils strace
   mkdir -p /build
   tar -xzf /evidence/dnsmasq-2.93.tar.gz -C /build
@@ -591,11 +588,10 @@ docker run --rm --name static-builds-271-gcc-build --pull=missing --platform lin
 #### Zig 0.17.1의 GNU 대상
 
 ```sh
-docker run --rm --name static-builds-271-zig-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/alpine:3.23.8@sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd sh -ec '
+docker run --rm --name static-builds-271-zig-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/alpine:3.23.8 sh -ec '
   apk add --no-cache ca-certificates curl make pkgconf xz linux-headers
   mkdir -p /build/zig
   curl -fLsS --max-time 120 https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz -o /build/zig.tar.xz
-  echo "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795  /build/zig.tar.xz" | sha256sum -c
   tar -xJf /build/zig.tar.xz --strip-components=1 -C /build/zig
   tar -xzf /evidence/dnsmasq-2.93.tar.gz -C /build
   cd /build/dnsmasq-2.93
@@ -608,7 +604,7 @@ docker run --rm --name static-builds-271-zig-build --pull=missing --platform lin
 #### Cosmopolitan 4.0.2의 arm64 대상
 
 ```sh
-docker run --rm --name static-builds-271-cosmo-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/alpine:3.23.8@sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd sh -ec '
+docker run --rm --name static-builds-271-cosmo-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence" mirror.gcr.io/library/alpine:3.23.8 sh -ec '
   apk add --no-cache make pkgconf unzip
   mkdir -p /build/cosmo
   unzip -q /evidence/cosmocc-4.0.2.zip -d /build/cosmo
@@ -623,7 +619,7 @@ docker run --rm --name static-builds-271-cosmo-build --pull=missing --platform l
 #### Vector 0.62.0과 Rust 1.99.1의 GNU 대상
 
 ```sh
-docker run --rm --name static-builds-271-rust-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence,readonly" mirror.gcr.io/library/alpine:3.23.8@sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd sh -ec '
+docker run --rm --name static-builds-271-rust-build --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271,target=/evidence,readonly" mirror.gcr.io/library/alpine:3.23.8 sh -ec '
   apk add --no-cache build-base ca-certificates curl git pkgconf perl cmake protobuf-dev clang
   mkdir -p /build/vector
   tar -xzf /evidence/vector-0.62.0.tar.gz --strip-components=1 -C /build/vector
@@ -638,20 +634,20 @@ docker run --rm --name static-builds-271-rust-build --pull=missing --platform li
 #### 배포판별 버전 명령
 
 두 바이너리를 한 멀티스테이지 빌드의 일곱 검증 스테이지에 복사하고 각 스테이지에서 네트워크 없이 버전 명령을 실행했다.
-배포판 스테이지는 Docker Hub의 다음 태그와 arm64 매니페스트를 사용했다.
-원본 pull이 익명 한도로 거절되면 동일한 플랫폼 다이제스트를 확인한 후 Alpine과 CentOS는 `mirror.gcr.io/library`, Debian은 `public.ecr.aws/docker/library`의 같은 태그를 사용한다.
-UBI 9는 같은 매니페스트를 제공하는 Red Hat의 `registry.access.redhat.com/ubi9/ubi-minimal`에서도 받을 수 있다.
+배포판 스테이지는 Docker Hub의 다음 태그를 arm64에서 사용했다.
+원본 pull이 익명 한도로 거절되면 Alpine과 CentOS는 `mirror.gcr.io/library`, Debian은 `public.ecr.aws/docker/library`의 같은 태그를 사용할 수 있다.
+UBI 9는 Red Hat의 `registry.access.redhat.com/ubi9/ubi-minimal`에서도 받을 수 있다.
 원래 조사의 Amazon Linux 범위와 Alpine 릴리스 계열은 각 배포판의 공식 문서를 참고한다. [Amazon Linux 컨테이너](https://docs.aws.amazon.com/linux/al2023/ug/base-container.html) · [Alpine 릴리스 목록](https://alpinelinux.org/releases/) · [원래 조사](https://github.com/ririnto/static-builds/issues/271)
 
-| 이미지 태그 | arm64 다이제스트 | Go 종료 | GCC/glibc 종료 | Zig | Cosmopolitan | Rust |
-| --- | --- | --- | --- | --- | --- | --- |
-| `centos:7.9.2009` | `sha256:73f11afcbb50d8bc70eab9f0850b3fa30e61a419bc48cf426e63527d14a8373b` | `0` | `0` | 미실행 | 미실행 | 미실행 |
-| `redhat/ubi9-minimal:9.9-1796072640` | `sha256:93e9f6b2286cb214bbc381ca84d6ecbef43f23de9801be3417e0ff2840cac397` | `0` | `0` | 미실행 | 미실행 | 미실행 |
-| `debian:9.13-slim` | `sha256:404a4dfcb3f7138cb9a422f620a3a2842a07c50ebf9fbf74bb869ce4f97e699c` | `0` | `0` | 미실행 | 미실행 | 미실행 |
-| `debian:11.11-slim` | `sha256:29e60bc6b8355ce47307cecadb843f25c9a1ee332ed8458039cc435262677bdc` | `0` | `0` | 미실행 | 미실행 | 미실행 |
-| `debian:13.8-slim` | `sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b` | `0` | `0` | 미실행 | 미실행 | 미실행 |
-| `alpine:3.23.8` | `sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd` | `0` | `0` | 미실행 | 미실행 | 미실행 |
-| `alpine:3.24.4` | `sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| 이미지 태그 | Go 종료 | GCC/glibc 종료 | Zig | Cosmopolitan | Rust |
+| --- | --- | --- | --- | --- | --- |
+| `centos:7.9.2009` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| `redhat/ubi9-minimal:9.9-1796072640` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| `debian:9.13-slim` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| `debian:11.11-slim` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| `debian:13.8-slim` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| `alpine:3.23.8` | `0` | `0` | 미실행 | 미실행 | 미실행 |
+| `alpine:3.24.4` | `0` | `0` | 미실행 | 미실행 | 미실행 |
 
 Zig, Cosmopolitan, Rust는 바이너리를 확보하지 못해 배포판 실행을 건너뛰었다.
 검증에 쓸 두 바이너리만 빌드 컨텍스트에 포함한다.
@@ -680,37 +676,37 @@ cat /result
 test "$go_exit" -eq 0 && test "$glibc_exit" -eq 0
 SH
 
-FROM centos:7.9.2009@sha256:73f11afcbb50d8bc70eab9f0850b3fa30e61a419bc48cf426e63527d14a8373b AS centos7
+FROM centos:7.9.2009 AS centos7
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe centos7
 
-FROM redhat/ubi9-minimal:9.9-1796072640@sha256:93e9f6b2286cb214bbc381ca84d6ecbef43f23de9801be3417e0ff2840cac397 AS ubi9
+FROM redhat/ubi9-minimal:9.9-1796072640 AS ubi9
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe ubi9
 
-FROM debian:9.13-slim@sha256:404a4dfcb3f7138cb9a422f620a3a2842a07c50ebf9fbf74bb869ce4f97e699c AS debian9
+FROM debian:9.13-slim AS debian9
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe debian9
 
-FROM debian:11.11-slim@sha256:29e60bc6b8355ce47307cecadb843f25c9a1ee332ed8458039cc435262677bdc AS debian11
+FROM debian:11.11-slim AS debian11
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe debian11
 
-FROM debian:13.8-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b AS debian13
+FROM debian:13.8-slim AS debian13
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe debian13
 
-FROM alpine:3.23.8@sha256:5dda816445facf5f7282dc7689a333278834c74265ba25db2e2eb90509e3a9dd AS alpine323
+FROM alpine:3.23.8 AS alpine323
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe alpine323
 
-FROM alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29 AS alpine324
+FROM alpine:3.24.4 AS alpine324
 COPY apache-exporter dnsmasq-glibc /usr/local/bin/
 COPY --from=probe /probe /probe
 RUN --network=none /bin/sh /probe alpine324
@@ -733,7 +729,7 @@ DOCKERFILE
 `readelf` 판정은 정적 Apache Exporter에 `0`, `INTERP`가 있는 동적 BusyBox에 `1`을 반환했고 대조 명령은 `0`으로 종료했다.
 
 ```sh
-docker run --rm --name static-builds-271-go-elf-control --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271/apache-exporter,target=/artifact,readonly" mirror.gcr.io/library/golang:1-alpine@sha256:e8e55b7bf3a0faeba720580aa7e4acc04d516e424a5b275eee4f55e98f28dffd sh -ec '
+docker run --rm --name static-builds-271-go-elf-control --pull=missing --platform linux/arm64 --mount "type=bind,source=$PWD/.cache/issue-271/apache-exporter,target=/artifact,readonly" mirror.gcr.io/library/golang:1-alpine sh -ec '
   apk add --no-cache binutils
   check() {
     program_headers=$(readelf -W -l "$1") || return 1
@@ -759,7 +755,7 @@ docker run --rm --name static-builds-271-go-elf-control --pull=missing --platfor
 재검사 명령도 `1`로 종료했으며 Debian 11로 링크한 dnsmasq의 라이브러리 없는 NSS 파일 조회는 확인되지 않았다.
 
 ```sh
-docker run --rm --name static-builds-271-glibc-nss --pull=missing --platform linux/arm64 --network none --mount "type=bind,source=$PWD/.cache/issue-271/dnsmasq-glibc,target=/artifact,readonly" --entrypoint /bin/sh alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29 -ec '
+docker run --rm --name static-builds-271-glibc-nss --pull=missing --platform linux/arm64 --network none --mount "type=bind,source=$PWD/.cache/issue-271/dnsmasq-glibc,target=/artifact,readonly" --entrypoint /bin/sh alpine:3.24.4 -ec '
   mkdir -p /proof/etc /proof/dev
   cp /artifact /proof/dnsmasq
   cp /etc/passwd /etc/group /proof/etc/
@@ -768,7 +764,7 @@ docker run --rm --name static-builds-271-glibc-nss --pull=missing --platform lin
   chroot /proof /dnsmasq --test --conf-file=/dev/null --server=localhost
 '
 
-docker run --rm --name static-builds-271-glibc-nss-recheck --pull=missing --platform linux/arm64 --network none --mount "type=bind,source=$PWD/.cache/issue-271/dnsmasq-glibc,target=/artifact,readonly" --entrypoint /bin/sh alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29 -ec '
+docker run --rm --name static-builds-271-glibc-nss-recheck --pull=missing --platform linux/arm64 --network none --mount "type=bind,source=$PWD/.cache/issue-271/dnsmasq-glibc,target=/artifact,readonly" --entrypoint /bin/sh alpine:3.24.4 -ec '
   mkdir -p /proof/etc /proof/dev
   cp /artifact /proof/dnsmasq
   cp /etc/passwd /etc/group /proof/etc/

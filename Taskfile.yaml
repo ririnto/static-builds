@@ -47,7 +47,7 @@ tasks:
       - go run ./cmd/metadata {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
 
   goreleaser:
-    desc: Package, hash, and publish through GoReleaser (-- <target> <command> [options...], with global options after the command)
+    desc: Package, hash, and publish through GoReleaser (-- <target> <args...>)
     vars:
       RELEASE_FILES:
         sh: go tool task manifest -- get-release-files {{index .CLI_ARGS_LIST 0 | shellQuote}}
@@ -57,14 +57,7 @@ tasks:
     cmds:
       - |-
         {{- $args := slice .CLI_ARGS_LIST 1 -}}
-        {{- $command := first $args | default "" -}}
-        {{- $rootQuery := and (eq (len $args) 1) (has $command (list "-h" "--help" "-v" "--version")) -}}
-        {{- if and (or (eq $command "") (hasPrefix "-" $command)) (not $rootQuery) }}
-        echo "Usage: go tool task goreleaser -- <target> <command> [options...]" >&2
-        echo "Pass global options after the command, for example release --verbose." >&2
-        exit 1
-        {{ else -}}
-        {{- $archive := has $command (list "release" "r") -}}
+        {{- $archive := has (first $args) (list "release" "r") -}}
         {{- $previous := "" -}}
         {{- range $args -}}
           {{- if eq . "--" -}}
@@ -86,7 +79,6 @@ tasks:
         done
         {{end -}}
         go tool goreleaser {{range $args}}{{. | shellQuote}} {{end}}
-        {{ end -}}
 
   jsonnet:
     desc: Render the GitLab package pipeline
