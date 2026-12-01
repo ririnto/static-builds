@@ -55,7 +55,30 @@ tasks:
       TARGET: "{{index .CLI_ARGS_LIST 0}}"
       RELEASE_FILES: "{{.RELEASE_FILES}}"
     cmds:
-      - go tool goreleaser {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
+      - |-
+        {{- $args := slice .CLI_ARGS_LIST 1 -}}
+        {{- $archive := has (first $args) (list "release" "r") -}}
+        {{- $previous := "" -}}
+        {{- range $args -}}
+          {{- if eq . "--" -}}
+            {{- break -}}
+          {{- end -}}
+          {{- $skips := splitList "," (trimPrefix "--skip=" .) -}}
+          {{- if or (eq . "--help" "-h") (and (or (eq $previous "--skip") (hasPrefix "--skip=" .)) (has "archive" $skips)) -}}
+            {{- $archive = false -}}
+          {{- end -}}
+          {{- $previous = . -}}
+        {{- end -}}
+        {{- if $archive }}
+        for file in {{range splitList "\n" .RELEASE_FILES}}{{. | shellQuote}} {{end}}; do
+          path="dist/$TARGET/$file"
+          if [ ! -f "$path" ]; then
+            echo "Required release file is missing or not a regular file: $path" >&2
+            exit 1
+          fi
+        done
+        {{end -}}
+        go tool goreleaser {{range $args}}{{. | shellQuote}} {{end}}
 
   jsonnet:
     desc: Render the GitLab package pipeline
