@@ -23,7 +23,8 @@ The downloader configures `curl` to follow only HTTPS redirects.
 When `curl` is unavailable, `wget` can download direct HTTPS URLs with redirects disabled.
 The `wget` fallback requires `--max-redirect=0`, which BusyBox `wget` does not support.
 The `wget` fallback also requires GNU Coreutils or BusyBox `timeout`, or GNU Coreutils `gtimeout` on macOS, to enforce the per-attempt wall-clock deadline.
-Both downloaders honor `DOWNLOAD_MAX_TIME`, which defaults to 300 seconds per attempt.
+`DOWNLOAD_MAX_TIME` sets the per-attempt download limit in decimal seconds and defaults to 300 seconds.
+Use a value of at least `0.001` seconds, with a dot as the decimal separator for fractional values.
 Target download URLs and build arguments come from [metadata.json](metadata.json).
 A clean build also requires builder network access to image registries and each target's package or language dependency repositories.
 For example, the [nginx Dockerfile](nginx/Dockerfile) installs Alpine build packages.

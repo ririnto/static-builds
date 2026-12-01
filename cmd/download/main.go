@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,8 @@ import (
 
 	"github.com/ririnto/static-builds/internal/metadata"
 )
+
+var decimalSeconds = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$`)
 
 func setting(name, fallback string) string {
 	if value := os.Getenv(name); value != "" {
@@ -100,6 +103,11 @@ func download(ctx context.Context, url, destination string) (err error) {
 	if !strings.HasPrefix(url, "https://") {
 		return fmt.Errorf("unsupported URL scheme (https only): %s", url)
 	}
+	maxTime := setting("DOWNLOAD_MAX_TIME", "300")
+	seconds, fraction, _ := strings.Cut(maxTime, ".")
+	if !decimalSeconds.MatchString(maxTime) || strings.Trim(seconds+fraction[:min(len(fraction), 3)], "0") == "" {
+		return fmt.Errorf("DOWNLOAD_MAX_TIME must be a decimal number of seconds of at least 0.001")
+	}
 	temporary, err := os.CreateTemp(filepath.Dir(destination), filepath.Base(destination)+".tmp.")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file in %s: %w", filepath.Dir(destination), err)
@@ -122,7 +130,6 @@ func download(ctx context.Context, url, destination string) (err error) {
 		return err
 	}
 	connectTimeout := setting("DOWNLOAD_CONNECT_TIMEOUT", "15")
-	maxTime := setting("DOWNLOAD_MAX_TIME", "300")
 	for attempt := 1; attempt <= retries; attempt++ {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
