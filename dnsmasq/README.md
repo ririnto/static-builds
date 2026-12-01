@@ -6,7 +6,7 @@ This target builds a static PIE `dnsmasq` binary from source.
 
 ### Build Options (Explicit)
 
-- The Dockerfile runs upstream `make install` with hardened static flags (`-static -static-pie`) from `dnsmasq/Dockerfile`.
+- `musl.Dockerfile` runs upstream `make install` with hardened static flags (`-static -static-pie`) for the default build.
 - The `dnsmasq` build leaves the selected release's compile-time feature toggles at their upstream defaults when it runs `make`.
 - GNU coreutils supplies the version sorting required by upstream's version detection script.
 
@@ -20,7 +20,7 @@ This target builds a static PIE `dnsmasq` binary from source.
 - This target follows upstream `dnsmasq` defaults for much of its compile-time feature surface instead of passing many repository-specific feature toggles.
 - The approved release artifact for this target is the static `sbin/dnsmasq` binary.
 - Treat `dnsmasq -v` and `dnsmasq --help` as the authoritative runtime contract for this target's allowed feature set.
-- The Dockerfile verify stage checks static linking and executable permissions.
+- The `musl.Dockerfile` verify stage checks static linking and executable permissions.
 
 ## How to Verify
 
@@ -32,6 +32,49 @@ This target builds a static PIE `dnsmasq` binary from source.
 ```bash
 ./dist/dnsmasq/sbin/dnsmasq -v
 ```
+
+### glibc static PIE candidate
+
+`glibc.Dockerfile` builds with Alpine GCC and explicitly selects the glibc headers, startup objects, and static archives from Debian 13.
+Snapshots and releases package the `sbin/dnsmasq` built by `musl.Dockerfile`.
+
+Run the candidate build from the repository root on a native Linux BuildKit host.
+Set `BUILDKIT_PLATFORM` to `linux/amd64` on an amd64 host.
+
+```sh
+go tool task download -- dnsmasq
+BUILDKIT_PLATFORM=linux/arm64 go tool task build -- dnsmasq \
+  --opt filename=glibc.Dockerfile --opt target=build-glibc \
+  --output type=local,dest=.out/dnsmasq-glibc
+readelf -W -h .out/dnsmasq-glibc/sbin/dnsmasq
+readelf -W -l .out/dnsmasq-glibc/sbin/dnsmasq
+readelf -W -d .out/dnsmasq-glibc/sbin/dnsmasq
+```
+
+Check for ELF type `DYN`, zero `INTERP` segments, and zero `NEEDED` entries.
+To run `dnsmasq -v` offline in one runtime image, select its tag with `RUNTIME_IMAGE`.
+
+```sh
+RUNTIME_IMAGE=debian:13.8-slim
+BUILDKIT_PLATFORM=linux/arm64 go tool task build -- dnsmasq \
+  --opt filename=glibc.Dockerfile --opt target=verify-glibc-runtime \
+  --opt "build-arg:RUNTIME_IMAGE=$RUNTIME_IMAGE" --progress=plain
+```
+
+The [runtime matrix](../.github/actions/verify-runtime-matrix/action.yml) runs the candidate on these images on native amd64 and arm64 PR runners.
+
+- `centos:7.9.2009`
+- `redhat/ubi9-minimal:9.9-1796072640`
+- `debian:9.13-slim`
+- `debian:11.11-slim`
+- `debian:13.8-slim`
+- `alpine:3.23.8`
+- `alpine:3.24.4`
+
+The matrix also checks file-based Name Service Switch (NSS) lookups in a root without shared libraries and with `hosts: files`.
+`dnsmasq --test` must return `0` for a name in `/etc/hosts` and `1` for a missing name.
+Other NSS configurations can load shared modules at runtime, as described in the [glibc dynamic linker hardening guide](https://sourceware.org/glibc/manual/latest/html_node/Dynamic-Linker-Hardening.html).
+External NSS modules, DNS and DHCP service, older host kernels, and long-running operation are outside this verification scope.
 
 ## Runtime Introspection Output
 

@@ -103,6 +103,14 @@ jobs:
       - name: Verify Apache Exporter runtime matrix
         if: ${{ matrix.target == 'apache-exporter' }}
         uses: ./.github/actions/verify-runtime-matrix
+        with:
+          target: apache-exporter
+
+      - name: Verify dnsmasq glibc runtime matrix
+        if: ${{ matrix.target == 'dnsmasq' }}
+        uses: ./.github/actions/verify-runtime-matrix
+        with:
+          target: dnsmasq
 
       - name: Package without publishing
         run: go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
