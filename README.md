@@ -886,9 +886,10 @@ Valid examples:
 5. GoReleaser selects the metadata-listed files directly from the build output and creates the archive and SHA-256 checksum.
 6. Separate CI publication jobs use GoReleaser to publish the existing archive without rebuilding.
 
-Compose supplies explicit local cache options for the root `.cache/<target>/` directories.
+By default, Compose keeps BuildKit's internal state in the `buildkit-state` volume.
+To use `.cache/<target>/` as an external cache, pass `--import-cache` and `--export-cache` with local cache options after the target argument.
 GitHub release builds use the GitHub Actions cache backend with a separate scope for each target.
-Compose and GitLab package builds use daemonless rootless BuildKit and retain local-cache behavior.
+Compose and GitLab package builds use daemonless rootless BuildKit.
 
 ## CI Behavior
 
