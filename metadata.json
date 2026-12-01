@@ -187,6 +187,7 @@
     "release_files": ["sbin/dnsmasq"],
     "env": {
       "ALPINE_VERSION": "3.23.8",
+      "DNSMASQ_GLIBC_SYSROOT_IMAGE": "debian:13.8-slim",
       "DNSMASQ_VERSION": "2.93",
       "CENTOS_VERSION": "7.9.2009",
       "UBI10_MINIMAL_VERSION": "10.3-1795002774"

@@ -85,6 +85,14 @@ jobs:
       - name: Verify Apache Exporter runtime matrix
         if: ${{ inputs.target == 'apache-exporter' }}
         uses: ./.github/actions/verify-runtime-matrix
+        with:
+          target: apache-exporter
+
+      - name: Verify dnsmasq glibc runtime matrix
+        if: ${{ inputs.target == 'dnsmasq' }}
+        uses: ./.github/actions/verify-runtime-matrix
+        with:
+          target: dnsmasq
 
       - name: Package with GoReleaser
         env:

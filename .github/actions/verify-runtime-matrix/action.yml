@@ -1,17 +1,30 @@
-name: Verify Apache Exporter runtime matrix
-description: Run the exported Apache Exporter binary offline on seven Linux images
+name: Verify runtime matrix
+description: Run Apache Exporter or the dnsmasq glibc candidate offline on seven Linux images
+
+inputs:
+  target:
+    description: Build target to verify
+    required: true
 
 runs:
   using: composite
   steps:
-    - name: Run Apache Exporter offline on seven Linux images
+    - name: Run the offline runtime matrix
       shell: bash
+      env:
+        BUILD_TARGET: ${{ inputs.target }}
       run: |-
-        go tool task build -- apache-exporter \
+        runtime_context=()
+        if [[ "$BUILD_TARGET" == apache-exporter ]]; then
+          runtime_context=(
+            --local runtime-artifact=dist/apache-exporter
+            --opt context:runtime-artifact=local:runtime-artifact
+          )
+        fi
+        go tool task build -- "$BUILD_TARGET" \
           --opt filename=glibc.Dockerfile \
           --opt target=verify-runtime-matrix \
-          --local runtime-artifact=dist/apache-exporter \
-          --opt context:runtime-artifact=local:runtime-artifact \
+          "${runtime_context[@]}" \
           --opt build-arg:CENTOS_7_IMAGE=centos:7.9.2009 \
           --opt build-arg:UBI_9_IMAGE=redhat/ubi9-minimal:9.9-1796072640 \
           --opt build-arg:DEBIAN_9_IMAGE=debian:9.13-slim \
