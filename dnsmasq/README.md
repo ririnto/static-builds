@@ -6,15 +6,14 @@ This target builds a static PIE `dnsmasq` binary from source.
 
 ### Build Options (Explicit)
 
-- Build uses upstream `make install` with hardened static flags (`-static -static-pie`) from `dnsmasq/Dockerfile`.
-- No repository-specific feature toggles are passed to `dnsmasq` `make`.
-  Compile-time capabilities follow upstream defaults for the selected release.
+- The Dockerfile runs upstream `make install` with hardened static flags (`-static -static-pie`) from `dnsmasq/Dockerfile`.
+- The `dnsmasq` build leaves the selected release's compile-time feature toggles at their upstream defaults when it runs `make`.
 - GNU coreutils supplies the version sorting required by upstream's version detection script.
 
 ### Runtime/Packaging Snapshot
 
-- Enabled compile-time options are captured in [Runtime Introspection Output](#runtime-introspection-output) via `dnsmasq -v`.
-- Full option surface and default-related hints are captured via `dnsmasq --help`.
+- `dnsmasq -v` lists the compiled options in [Runtime Introspection Output](#runtime-introspection-output).
+- `dnsmasq --help` lists the available options and notes on defaults.
 
 ## Allowed Target-Specific Variations
 

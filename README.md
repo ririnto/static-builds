@@ -1,14 +1,14 @@
 # static-builds
 
-Build statically-linked binaries using Docker multi-stage builds for portable, minimal container deployments.
+Build statically linked binaries with Docker multi-stage builds for portable, minimal container deployments.
 
 ## Features
 
-- Static Linking - Produce fully statically-linked binaries using musl libc.
-- Multi-stage Builds - Use Docker BuildKit for efficient, cacheable builds.
-- Minimal Outputs - Verify artifacts with Docker Hub `redhat/ubi10-minimal` stages and export from a `scratch` stage.
-- Extensible - Add new build targets by following a simple directory structure.
-- Reproducible - Version-controlled configurations via `metadata.json`.
+- Link binaries statically with musl libc.
+- Use Docker BuildKit to cache multi-stage builds.
+- Verify artifacts in Docker Hub `redhat/ubi10-minimal` stages and export them from a `scratch` stage.
+- Add build targets using the shared directory structure.
+- Track build configuration in `metadata.json`.
 
 ## Prerequisites
 
@@ -32,7 +32,8 @@ The [CoreDNS Dockerfile](coredns/Dockerfile) also compiles Go code, which can re
 Direct builds require a configured native Linux host with `rootlesskit`, `runc`, subordinate UID/GID mappings, and permission to create unprivileged user namespaces.
 Run them as a non-root user.
 macOS and Windows hosts use Compose.
-Go manages both BuildKit client and daemon through `go.mod`. GitHub installs distribution-packaged `rootlesskit`, `uidmap`, and `runc` without changing runner security settings.
+Go manages both BuildKit client and daemon through `go.mod`.
+GitHub installs distribution-packaged `rootlesskit`, `uidmap`, and `runc` without changing runner security settings.
 The selected worker must support local filesystem export, cache import/export, and execution of `BUILDKIT_PLATFORM`, which defaults to `linux/amd64`.
 Use a native worker or separately configured emulation when the worker architecture differs from the selected platform.
 The Taskfile forwards explicit output, cache and network arguments from its caller without selecting a cache backend.
@@ -115,7 +116,10 @@ docker compose run --rm build dnsmasq
 Replace `dnsmasq` with the required target.
 The service defaults to a nonpublishing GoReleaser snapshot with `TAG=local`.
 Set `TAG=dnsmasq-local` when passing the `dnsmasq` target to name the archive `dist/packages/dnsmasq-dnsmasq-local.tgz` and checksum `dist/packages/dnsmasq-dnsmasq-local.tgz.sha256`.
-No target is selected when it is omitted.
+
+> [!IMPORTANT]
+>
+> Pass an explicit target to the build service.
 
 - Final binaries: `dist/<target>/`
 - Packages: `dist/packages/`
@@ -129,7 +133,11 @@ The image starts from `golang:alpine` and runs the upstream daemonless BuildKit 
 The tooling image reuses architecture-specific APK download caches while refreshing repository indexes whenever its package installation step runs.
 Its native snapshotter avoids a FUSE device, and its default process sandbox remains enabled.
 Following the [BuildKit rootless Docker configuration](https://github.com/moby/buildkit/blob/v0.34.2/docs/rootless.md#docker), Compose relaxes seccomp and masked system paths inside this dedicated build container.
-Only run trusted build inputs in this container because these settings reduce its isolation.
+
+> [!CAUTION]
+>
+> Only run trusted build inputs in this container because these settings reduce its isolation.
+
 An AppArmor-enabled Docker host additionally needs a compatible rootless AppArmor profile configured by its administrator.
 Do not disable host security controls to work around a runner denial.
 
@@ -589,9 +597,7 @@ Selected release contents:
 
 ## Logging Strategy
 
-> [!NOTE]
->
-> `apache-httpd` releases include both `bin/httpd` and `bin/rotatelogs` for piped logging support.
+`apache-httpd` releases include both `bin/httpd` and `bin/rotatelogs` for piped logging support.
 
 ## GitLab CI
 
@@ -600,12 +606,13 @@ Selected release contents:
 - GitLab rejects merge-request pipelines at the workflow boundary and keeps existing branch and tag pipelines.
 - A branch push with an open merge request runs only its branch pipeline.
 - GitLab pipelines on `main` and `feature/*` generate a child configuration with `.gitlab/ci/package-pipeline.gitlab-ci.jsonnet`.
-- The parent trigger starts branch child pipelines automatically. Each target build is an optional manual job, so you can run only the builds you need and retain their artifacts.
+- The parent trigger starts branch child pipelines automatically.
+- Run the optional manual job for each target whose artifacts you want to retain.
 - Tag pipelines resolve one target from metadata before generating the child pipeline.
 - The tag child pipeline runs automatically and publishes only after its package job succeeds.
 - The parent trigger mirrors child pipeline status.
-  Branch builds are optional manual jobs, so their failures do not fail the parent.
-  Automatic tag build and publication failures do.
+- Failures in optional branch builds leave the parent status unchanged.
+- Failures in automatic tag builds or publication fail the parent.
 - The package component uses `golang:alpine` and invokes Task build before GoReleaser packaging.
 - The package job installs `curl` so `go tool task download -- <target>` can follow HTTPS redirects.
 - Contributor validation and pipeline generation use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior honoring the `go.mod` directive.

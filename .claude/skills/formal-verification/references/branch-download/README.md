@@ -2,7 +2,7 @@
 
 Use this check when changing download locking, signal handling, or transport deadlines.
 A parent or transport working on an archive must hold its exclusive lock.
-If another downloader can take the lock early, it can remove an active partial archive.
+A downloader that acquires the lock too early can remove an active partial archive.
 
 ## Model scope
 
@@ -11,7 +11,7 @@ The [TLC configuration](../../assets/branch-download/BranchLock.cfg) checks `NoA
 The [source mapping](source-map.md) describes both invariants and maps the model actions to the downloader.
 The model assumes a local filesystem with advisory locks, successful descriptor operations, and no external lock-file removal.
 
-The model omits:
+The model leaves these behaviors outside its scope.
 
 - Bounded polling and retries.
 - Temporary-file publication and archive integrity.

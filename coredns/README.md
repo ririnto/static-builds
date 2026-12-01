@@ -8,14 +8,14 @@ This target builds a static CoreDNS binary from source using Go.
 
 - Build command: `make coredns GOTOOLCHAIN=local CGO_ENABLED=0 BUILDOPTS="-v -trimpath"`.
 - `GOTOOLCHAIN=local` uses the compiler installed by the Go builder image selected in `metadata.json`.
-  It overrides the upstream Makefile's older compiler selection and prevents an automatic toolchain download.
+- The local toolchain setting overrides the upstream Makefile's older compiler selection and prevents an automatic toolchain download.
 - `CGO_ENABLED=0` forces a pure-Go build without libc runtime dependencies.
-- No repository-specific plugin patching is applied during build.
+- The build uses the upstream plugin configuration.
 
 ### Runtime/Packaging Snapshot
 
-- Plugin inventory is captured in [Runtime Introspection Output](#runtime-introspection-output) using `coredns -plugins`.
-- Binary version/platform metadata is captured with `coredns -version`.
+- `coredns -plugins` lists the plugins shown in [Runtime Introspection Output](#runtime-introspection-output).
+- `coredns -version` reports the binary version and platform.
 
 ## Allowed Target-Specific Variations
 
@@ -49,6 +49,7 @@ The following details about the historical capture are unknown:
 - Release tag
 - Exact invocation
 - Host or container environment
+
 The source-backed commands below capture the same introspection surfaces, but do not establish how the historical output was collected.
 
 ### Regenerate the snapshot
@@ -74,6 +75,7 @@ Record these details with any replacement output:
 - Build environment
 - Exact commands
 - Results
+
 Preserve errors and distinguish build results from the host captures above.
 A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
 The historical output below has been preserved without running these commands for this documentation change.

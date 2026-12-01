@@ -59,12 +59,14 @@
 
 ## Agent documentation and models
 
-- Write agent instructions in English and retain non-obvious decisions rather than inventories recoverable from source or configuration.
+- Write agent instructions in English and retain decisions that source or configuration cannot show.
 - Keep assumptions, source correspondence, and evidence beside the relevant model instead of duplicating them across instruction files.
 - Maintain one canonical TLA+ model and configuration per topic.
 - Generate statecharts from explored model transitions and preserve existing invariants when reorganizing files.
-- Use one complete sentence per Markdown source line and separate paragraphs with blank lines.
+- Use one complete sentence per Markdown source line and at most one sentence per table cell.
+- Separate Markdown paragraphs with blank lines.
 - Use lists for independent instructions and tables for comparisons.
+- Use a GitHub Alert for an essential condition or caution.
 - Use separate sentences instead of semicolons in prose.
 - Preserve exact quotations, licenses, code, command output, and technical meaning.
 - Exclude generated and vendored material from mechanical prose edits.

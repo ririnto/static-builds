@@ -1,7 +1,7 @@
 # State machines
 
 This inventory covers maintained source, Dockerfiles, contributor checks, and release configurations.
-Upstream application internals remain outside this repository's verification scope.
+This repository verifies its own build and delivery behavior.
 
 ## Downloads and metadata
 
@@ -33,7 +33,7 @@ Static verification checks metadata-selected release executables, including Apac
 Each released executable must have executable permissions and be identified as a statically linked ELF artifact.
 Build verification checks executable startup under strace and module, plugin, or feature listings and rejects ELF interpreters or shared-library dependencies with readelf.
 It does not repeat upstream functional tests.
-The workflow descriptions reflect source inspection rather than hosted execution evidence.
+The workflow descriptions come from source inspection.
 
 ## Custom healthcheck
 

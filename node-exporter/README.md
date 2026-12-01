@@ -14,7 +14,8 @@ On macOS and Windows, follow the [local Compose build instructions](../README.md
 The exported binary is a Linux executable.
 Run the `--version` command in a Linux environment that can execute the architecture selected by `BUILDKIT_PLATFORM`.
 
-On a [configured native Linux host](../README.md#prerequisites), build a nonpublishing snapshot as a non-root user and check the version.
+On a [configured native Linux host](../README.md#prerequisites), use a non-root account to build a nonpublishing snapshot.
+Run the exported binary to check its version.
 
 ```sh
 TAG=node-exporter-local go tool task snapshot -- node-exporter

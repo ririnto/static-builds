@@ -5,15 +5,15 @@ This target builds the upstream Apache Exporter source into a statically linked 
 ## Build Options (Explicit)
 
 - The Dockerfile uses a Go builder image based on Alpine and compiles with `CGO_ENABLED=0`, `GOOS=linux`, and the BuildKit `TARGETARCH`.
-- The build writes `${TARGET_PREFIX}/bin/apache-exporter`, with `TARGET_PREFIX` defaulting to `/out`.
+- The build writes `${TARGET_PREFIX}/bin/apache-exporter` and defaults `TARGET_PREFIX` to `/out`.
 - The build injects `APACHE_EXPORTER_VERSION` into the upstream version variable with Go linker flags.
 
 ## Allowed Target-Specific Variations
 
 - This target uses a Go/Alpine builder and a pure-Go build path instead of the Alpine C toolchain pattern used by other targets.
-- The packaged artifact is emitted as `bin/apache-exporter`.
+- The release archive contains `bin/apache-exporter`.
 - The container exposes port `9117` and starts `./bin/apache-exporter`.
-- The `--version` output can be inspected manually after a build.
+- Run `--version` to inspect the binary after a build.
 
 ## How to Verify
 

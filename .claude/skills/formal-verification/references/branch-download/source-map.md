@@ -11,7 +11,7 @@ Compare this mapping with the working branch before relying on the model.
 | Stop | Parent process exit | A surviving transport retains its inherited descriptor. |
 | Done | Both parents and transports have stopped | No further ownership transition remains. |
 
-The model treats cancellation as parent exit or transport completion, not a timing guarantee.
+The model represents cancellation as parent exit or transport completion without timing guarantees.
 Normal cancellation waits for transport termination before deferred parent cleanup.
 SIGKILL can leave a transport alive after the parent exits.
 
@@ -20,5 +20,7 @@ SIGKILL can leave a transport alive after the parent exits.
 | NoAbandonedLock | Every held lock has a live parent or transport. |
 | ExclusiveOwnership | Every working parent and transport owns the same archive's exclusive lock. |
 
-Never remove a lock file while any downloader may use it.
-Removing the pathname can let waiters acquire different inodes for the same archive.
+> [!CAUTION]
+>
+> Never remove a lock file while any downloader may use it.
+> Removing the pathname can let waiters acquire different inodes for the same archive.

@@ -20,8 +20,8 @@ NGINX Open Source does not publish a separate LTS line.
 
 ## Runtime configuration
 
-The image uses the upstream default configuration installed at `/config/nginx.conf`.
-Mount your own configuration at that path.
+The image installs the upstream default configuration at `/config/nginx.conf`.
+Mount your configuration at that path.
 The image includes minimal `nobody` account records for worker processes and runs nginx in the foreground.
 Release archives contain only the binary, so supply your own `config/nginx.conf`, writable logs, and runtime directories when deploying an archive.
 
@@ -30,7 +30,7 @@ Release archives contain only the binary, so supply your own `config/nginx.conf`
 The njs HTTP and stream modules use nginx's standard static `--add-module` installation.
 Set `js_engine qjs` to select the statically linked QuickJS-NG engine.
 The [official engine guidance](https://nginx.org/en/docs/njs/engine.html) recommends QuickJS for new configurations.
-The optional libxslt dependency is excluded from this target.
+This target excludes the optional libxslt dependency.
 
 The njs 1.0.2 release fixes XML security issues CVE-2026-101025 and CVE-2026-101019 and hardens Fetch response handling.
 It also changes XML node-mutation compatibility and Fetch response validation.
@@ -71,6 +71,7 @@ The following details about the historical capture are unknown:
 - Release tag
 - Exact invocation
 - Host or container environment
+
 The source-backed commands below capture the same introspection surfaces, but do not establish how the historical output was collected.
 
 ### Regenerate the snapshot
@@ -95,6 +96,7 @@ Record these details with any replacement output:
 - Build environment
 - Exact commands
 - Results
+
 Preserve errors and distinguish build results from the host captures above.
 A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
 The historical output below has been preserved without running these commands for this documentation change.
