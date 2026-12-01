@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/validate-builds.yml"
       - ".github/actions/setup-buildkit/**"
+      - ".github/actions/verify-runtime-matrix/**"
       - "compose.yaml"
       - ".goreleaser.yaml"
       - ".dockerignore"
@@ -91,14 +92,20 @@ jobs:
       - name: Expose GitHub cache runtime
         uses: crazy-max/ghaction-github-runtime@v4
 
-      - name: Build and package without publishing
+      - name: Build target
         run: |-
           go tool task download -- "${{ matrix.target }}"
           go tool task build -- "${{ matrix.target }}" \
             --output "type=local,dest=dist/${{ matrix.target }}" \
             --import-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }}" \
             --export-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }},mode=max"
-          go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
+
+      - name: Verify Apache Exporter runtime matrix
+        if: ${{ matrix.target == 'apache-exporter' }}
+        uses: ./.github/actions/verify-runtime-matrix
+
+      - name: Package without publishing
+        run: go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
 
       - name: Upload release package
         uses: actions/upload-artifact@v7

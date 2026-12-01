@@ -479,6 +479,10 @@ C 라이브러리별 빌드를 추가하는 대상은 해당 대상 디렉터리
 배포판 버전별 검증은 같은 멀티스테이지 빌드에 배포판당 한 스테이지로 둔다.
 기존 빌드 설정은 `GO_VERSION=1`, `GOLANG_IMAGE_TAG=1-alpine`, `ALPINE_VERSION=3.23.8`, `UBI10_MINIMAL_VERSION=10.3-1795002774`를 유지한다.
 
+Apache Exporter는 [`musl.Dockerfile`](apache-exporter/musl.Dockerfile)에서 `CGO_ENABLED=0`으로 빌드한다.
+[`glibc.Dockerfile`](apache-exporter/glibc.Dockerfile)은 내보낸 같은 바이너리를 배포판별 스테이지에서 네트워크 없이 `--version`으로 실행한다.
+PR의 amd64 및 arm64 빌드와 태그의 amd64 빌드는 [검증 액션](.github/actions/verify-runtime-matrix/action.yml)의 7개 이미지에서 실행이 성공한 뒤 패키징한다.
+
 #### 후보와 빌드 결과
 
 | 후보 | 공식 자료와 적용 | 종료 및 결과 |

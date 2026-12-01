@@ -63,10 +63,8 @@ jobs:
             echo "::notice::Skipping container publication because the release tag is not a valid container tag."
           fi
 
-      - name: Build and package with GoReleaser
+      - name: Build target
         env:
-          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
-          TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
           IMAGE: ${{ steps.image.outputs.reference }}
         run: |-
@@ -83,7 +81,17 @@ jobs:
             --import-cache "type=gha,scope=$TARGET_INPUT" \
             --export-cache "type=gha,scope=$TARGET_INPUT,mode=max" \
             "${image_options[@]}"
-          go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --skip=publish,validate
+
+      - name: Verify Apache Exporter runtime matrix
+        if: ${{ inputs.target == 'apache-exporter' }}
+        uses: ./.github/actions/verify-runtime-matrix
+
+      - name: Package with GoReleaser
+        env:
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --skip=publish,validate
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@v0.36.0
