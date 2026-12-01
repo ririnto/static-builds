@@ -6,6 +6,7 @@ Vector 0.60.0 removes `datadog_metrics.series_api_version: v1` and requires an e
 Vector 0.61.0 defaults scheme-less Vector sink endpoints to HTTPS.
 
 > [!IMPORTANT]
+>
 > For plaintext destinations, specify `http://` in `address` or `routing.endpoints`.
 
 ## Modules and Features

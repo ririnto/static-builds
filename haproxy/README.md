@@ -63,6 +63,7 @@ This target builds a static PIE `haproxy` binary for musl-based deployments.
 Use `otlp_http` in the OpenTelemetry YAML configuration referenced by the HAProxy filter.
 
 > [!IMPORTANT]
+>
 > Enable the OTLP/HTTP receiver on the collector.
 
 For trace export, set the endpoint to the collector's `/v1/traces` URL, normally on port 4318.

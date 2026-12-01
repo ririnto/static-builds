@@ -118,6 +118,7 @@ The service defaults to a nonpublishing GoReleaser snapshot with `TAG=local`.
 Set `TAG=dnsmasq-local` when passing the `dnsmasq` target to name the archive `dist/packages/dnsmasq-dnsmasq-local.tgz` and checksum `dist/packages/dnsmasq-dnsmasq-local.tgz.sha256`.
 
 > [!IMPORTANT]
+>
 > Pass an explicit target to the build service.
 
 - Final binaries: `dist/<target>/`
@@ -134,6 +135,7 @@ Its native snapshotter avoids a FUSE device, and its default process sandbox rem
 Following the [BuildKit rootless Docker configuration](https://github.com/moby/buildkit/blob/v0.34.2/docs/rootless.md#docker), Compose relaxes seccomp and masked system paths inside this dedicated build container.
 
 > [!CAUTION]
+>
 > Only run trusted build inputs in this container because these settings reduce its isolation.
 
 An AppArmor-enabled Docker host additionally needs a compatible rootless AppArmor profile configured by its administrator.

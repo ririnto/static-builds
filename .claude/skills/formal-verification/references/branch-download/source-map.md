@@ -21,5 +21,6 @@ SIGKILL can leave a transport alive after the parent exits.
 | ExclusiveOwnership | Every working parent and transport owns the same archive's exclusive lock. |
 
 > [!CAUTION]
+>
 > Never remove a lock file while any downloader may use it.
 > Removing the pathname can let waiters acquire different inodes for the same archive.

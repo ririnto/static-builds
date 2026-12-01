@@ -97,6 +97,7 @@ Replace the resolver, backend names, CA file, and listener addresses for your en
 Healthcheck TLS settings and proxy TLS settings are independent.
 
 > [!IMPORTANT]
+>
 > Keep certificate and hostname verification enabled for HTTPS backends.
 
 | Type | Probe behavior |
