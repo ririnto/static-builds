@@ -13,13 +13,14 @@ tasks:
     vars:
       METADATA_ENV:
         sh: go tool task manifest -- get-env {{index .CLI_ARGS_LIST 0 | shellQuote}}
+      DOCKERFILE: '{{if eq (index .CLI_ARGS_LIST 0) "apache-exporter"}}musl.Dockerfile{{else}}Dockerfile{{end}}'
     cmds:
       - |-
         sh "$(go list -find -f '{{"{{.Module.Dir}}"}}' github.com/moby/buildkit/cmd/buildctl)/examples/buildctl-daemonless/buildctl-daemonless.sh" build \
           --frontend dockerfile.v0 \
           --local context=. \
           --local {{printf "dockerfile=%s" (index .CLI_ARGS_LIST 0) | shellQuote}} \
-          --opt filename=Dockerfile \
+          --opt {{printf "filename=%s" .DOCKERFILE | shellQuote}} \
           --opt "platform=${BUILDKIT_PLATFORM:-linux/amd64}" \
           {{range reverse (splitList "\n" .METADATA_ENV)}}--opt {{printf "build-arg:%s" . | shellQuote}} {{end}}{{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
 
