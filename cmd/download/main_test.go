@@ -74,9 +74,7 @@ func requireDownload(t *testing.T, ok bool, format string, args ...any) {
 
 func mustDownload(t *testing.T, err error) {
 	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireDownload(t, err == nil, "%v", err)
 }
 
 func (f downloadFixture) write(path, data string, mode os.FileMode) {
@@ -128,39 +126,33 @@ func newDownloadFixture(t *testing.T, url string) downloadFixture {
 
 type downloadProcess struct {
 	*exec.Cmd
-	log *os.File
+	output func() string
 }
 
-func (f downloadFixture) command(extra ...string) downloadProcess {
+func (f downloadFixture) command(extra ...string) *downloadProcess {
 	f.t.Helper()
 	executable, err := os.Executable()
-	requireDownload(f.t, err == nil, "locate test executable: %v", err)
+	mustDownload(f.t, err)
 	ctx, cancel := context.WithTimeout(f.t.Context(), 15*time.Second)
 	f.t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, executable, "-test.run=^TestDownloadProcess$")
 	cmd.Dir, cmd.SysProcAttr = f.root, &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = append(os.Environ(), "DOWNLOAD_TEST_PROCESS=1", "METADATA_PATH_OVERRIDE="+filepath.Join(f.root, "metadata.json"), "PATH="+f.root, "DOWNLOAD_RETRIES=1")
 	cmd.Env = append(cmd.Env, extra...)
-	// A file lets Wait reap the parent even if a transport still holds the descriptor.
-	log, err := os.CreateTemp(f.root, "download-log-*")
-	requireDownload(f.t, err == nil, "create download log: %v", err)
-	f.t.Cleanup(func() {
-		if err := log.Close(); err != nil {
-			f.t.Error(err)
-		}
-	})
-	cmd.Stdout, cmd.Stderr = log, log
-	return downloadProcess{cmd, log}
+	output := new(bytes.Buffer)
+	cmd.Stdout, cmd.Stderr = output, output
+	return &downloadProcess{Cmd: cmd, output: output.String}
 }
 
-func (f downloadFixture) exit(p downloadProcess, err error, fails bool, diagnostics ...string) {
+func (f downloadFixture) exit(p *downloadProcess, err error, fails bool, diagnostics ...string) {
 	f.t.Helper()
-	if (err != nil) != fails || len(diagnostics) != 0 {
-		output := f.read(filepath.Base(p.log.Name()))
-		requireDownload(f.t, (err != nil) == fails, "download exit: %v (want failure %t)\n%s", err, fails, output)
-		for _, text := range diagnostics {
-			requireDownload(f.t, strings.Contains(output, text), "missing %q in download output:\n%s", text, output)
-		}
+	if (err != nil) == fails && len(diagnostics) == 0 {
+		return
+	}
+	output := p.output()
+	requireDownload(f.t, (err != nil) == fails, "download exit: %v (want failure %t)\n%s", err, fails, output)
+	for _, text := range diagnostics {
+		requireDownload(f.t, strings.Contains(output, text), "missing %q in download output:\n%s", text, output)
 	}
 }
 
@@ -170,8 +162,22 @@ func (f downloadFixture) run(fails bool, extra ...string) {
 	f.exit(p, p.Run(), fails)
 }
 
-func (f downloadFixture) start(p downloadProcess) {
+func (f downloadFixture) close(file *os.File) {
 	f.t.Helper()
+	if err := file.Close(); err != nil {
+		f.t.Error(err)
+	}
+}
+
+func (f downloadFixture) start(p *downloadProcess, description string, ready func() bool) {
+	f.t.Helper()
+	// A file lets Wait reap the parent even if a transport still holds the descriptor.
+	log, err := os.CreateTemp(f.root, "download-log-*")
+	mustDownload(f.t, err)
+	name := filepath.Base(log.Name())
+	p.output = func() string { return f.read(name) }
+	p.Stdout, p.Stderr = log, log
+	f.t.Cleanup(func() { f.close(log) })
 	mustDownload(f.t, p.Start())
 	f.t.Cleanup(func() {
 		if err := syscall.Kill(-p.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
@@ -181,10 +187,6 @@ func (f downloadFixture) start(p downloadProcess) {
 			_ = p.Wait()
 		}
 	})
-}
-
-func (f downloadFixture) wait(description string, ready func() bool) {
-	f.t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if ready() {
 			return
@@ -193,18 +195,17 @@ func (f downloadFixture) wait(description string, ready func() bool) {
 	f.t.Fatalf("timed out waiting for %s", description)
 }
 
-func (f downloadFixture) hold() downloadProcess {
+func (f downloadFixture) hold() *downloadProcess {
 	f.t.Helper()
 	p := f.command("DOWNLOAD_TEST_HOLD=1")
-	f.start(p)
-	f.wait("transport to start", func() bool {
+	f.start(p, "transport to start", func() bool {
 		_, err := os.Stat(filepath.Join(f.root, "started"))
 		return err == nil
 	})
 	return p
 }
 
-func (f downloadFixture) contend(p downloadProcess) {
+func (f downloadFixture) contend(p *downloadProcess) {
 	f.t.Helper()
 	partials, err := filepath.Glob(filepath.Join(f.root, filepath.Dir(testArchive), "*.tmp.*"))
 	requireDownload(f.t, err == nil && len(partials) == 1, "expected one active partial: %v, %v", partials, err)
@@ -212,14 +213,9 @@ func (f downloadFixture) contend(p downloadProcess) {
 	requireDownload(f.t, err == nil, "stat active partial: %v", err)
 	lock, err := os.OpenFile(filepath.Join(f.root, testArchive+".lock"), os.O_RDWR, 0)
 	requireDownload(f.t, err == nil, "open archive lock: %v", err)
-	defer func() {
-		if err := lock.Close(); err != nil {
-			f.t.Error(err)
-		}
-	}()
-	f.start(p)
-	f.wait("replacement to reach download", func() bool {
-		return strings.Contains(f.read(filepath.Base(p.log.Name())), "Downloading ")
+	defer f.close(lock)
+	f.start(p, "replacement to reach download", func() bool {
+		return strings.Contains(p.output(), "Downloading ")
 	})
 	// Observe at least one full production lock-poll interval.
 	for deadline := time.Now().Add(1100 * time.Millisecond); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -259,14 +255,36 @@ func TestTargetDownloadsAreIndependent(t *testing.T) {
 }
 
 func TestDownloadRerun(t *testing.T) {
+	checkRefresh(t, "refreshed source", false)
+}
+
+func TestConcurrentDownloads(t *testing.T) {
+	t.Parallel()
+	checkRefresh(t, "second source", true)
+}
+
+func checkRefresh(t *testing.T, replacement string, concurrent bool) {
+	t.Helper()
 	for _, tc := range []struct{ name, url, archive, requests string }{
 		{"branch=false", releaseURL, source, request},
-		{"branch=true", branchURL, "refreshed source", request + request},
+		{"branch=true", branchURL, replacement, request + request},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if concurrent {
+				t.Parallel()
+			}
 			f := newDownloadFixture(t, tc.url)
-			f.run(false)
-			f.run(false, "DOWNLOAD_TEST_CONTENT=refreshed source")
+			change := "DOWNLOAD_TEST_CONTENT=" + replacement
+			if concurrent {
+				first, second := f.hold(), f.command(change)
+				f.contend(second)
+				f.write("proceed", "", 0600)
+				f.exit(first, first.Wait(), false)
+				f.exit(second, second.Wait(), false)
+			} else {
+				f.run(false)
+				f.run(false, change)
+			}
 			f.archive(tc.archive)
 			f.contents("requests", tc.requests)
 		})
@@ -316,8 +334,11 @@ func TestFailedRefreshPreservesSource(t *testing.T) {
 }
 
 func TestDownloadMaxTime(t *testing.T) {
-	for _, transport := range []string{"curl", "wget"} {
-		t.Run(transport, func(t *testing.T) {
+	for _, transport := range []struct{ name, executable, script string }{
+		{"curl", "curl", fakeCurl},
+		{"wget", "timeout", fakeTimeout},
+	} {
+		t.Run(transport.name, func(t *testing.T) {
 			for _, tc := range []struct{ name, input, want string }{
 				{"zero", "0", ""}, {"decimal zero", "0.0", ""}, {"negative", "-1", ""},
 				{"nonnumeric", "invalid", ""}, {"NaN", "NaN", ""}, {"infinity", "Inf", ""},
@@ -326,11 +347,7 @@ func TestDownloadMaxTime(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					f := downloadFixture{t, t.TempDir()}
 					f.metadata(branchURL)
-					if transport == "curl" {
-						f.write("curl", fakeCurl, 0700)
-					} else {
-						f.write("timeout", fakeTimeout, 0700)
-					}
+					f.write(transport.executable, transport.script, 0700)
 					f.write(testArchive, "previous source", 0600)
 					p := f.command()
 					p.Env = slices.DeleteFunc(p.Env, func(entry string) bool {
@@ -340,38 +357,18 @@ func TestDownloadMaxTime(t *testing.T) {
 						p.Env = append(p.Env, "DOWNLOAD_MAX_TIME="+tc.input)
 					}
 					err := p.Run()
+					archive := source
 					if tc.want == "" {
 						f.exit(p, err, true, "DOWNLOAD_MAX_TIME")
 						f.absent("requests")
-						f.archive("previous source")
+						archive = "previous source"
 					} else {
 						f.exit(p, err, false)
 						f.contents("max-time", tc.want+"\n")
-						f.archive(source)
 					}
+					f.archive(archive)
 				})
 			}
-		})
-	}
-}
-
-func TestConcurrentDownloads(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ name, url, archive, requests string }{
-		{"branch=false", releaseURL, source, request},
-		{"branch=true", branchURL, "second source", request + request},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			f := newDownloadFixture(t, tc.url)
-			first := f.hold()
-			second := f.command("DOWNLOAD_TEST_CONTENT=second source")
-			f.contend(second)
-			f.write("proceed", "", 0600)
-			f.exit(first, first.Wait(), false)
-			f.exit(second, second.Wait(), false)
-			f.archive(tc.archive)
-			f.contents("requests", tc.requests)
 		})
 	}
 }
