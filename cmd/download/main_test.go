@@ -422,8 +422,10 @@ printf '  HTTP/1.1 200 OK\n' >&2
 }
 
 func TestConcurrentDownloads(t *testing.T) {
+	t.Parallel()
 	for _, branch := range []bool{false, true} {
 		t.Run(fmt.Sprintf("branch=%t", branch), func(t *testing.T) {
+			t.Parallel()
 			root := downloadFixture(t, branch)
 			first, firstOutput := downloadCommand(t, root, "DOWNLOAD_TEST_HOLD=1")
 			startDownload(t, first)
@@ -453,8 +455,10 @@ func TestConcurrentDownloads(t *testing.T) {
 }
 
 func TestInterruptedDownloadCanRerun(t *testing.T) {
+	t.Parallel()
 	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
 		t.Run(signal.String(), func(t *testing.T) {
+			t.Parallel()
 			root := downloadFixture(t, true)
 			first, output := downloadCommand(t, root, "DOWNLOAD_TEST_HOLD=1")
 			// A regular file lets Wait reap the parent independently of its orphan.
