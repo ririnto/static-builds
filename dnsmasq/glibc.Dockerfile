@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG ALPINE_VERSION
-ARG DNSMASQ_GLIBC_SYSROOT_IMAGE
+ARG DNSMASQ_GLIBC_BUILD_IMAGE
 ARG RUNTIME_IMAGE=scratch
 ARG CENTOS_7_IMAGE=scratch
 ARG UBI_9_IMAGE=scratch
@@ -10,42 +10,19 @@ ARG DEBIAN_13_IMAGE=scratch
 ARG ALPINE_323_IMAGE=scratch
 ARG ALPINE_324_IMAGE=scratch
 
-FROM ${DNSMASQ_GLIBC_SYSROOT_IMAGE} AS glibc-sysroot
-WORKDIR /packages
-RUN set -eu; \
-    apt-get update; \
-    apt-get download libc6-dev linux-libc-dev libgcc-14-dev; \
-    for package in ./*.deb; do \
-        dpkg-deb -f "$package" Package Version Architecture; \
-        dpkg-deb -x "$package" /sysroot; \
-    done
-
-FROM alpine:${ALPINE_VERSION} AS compile-glibc
-ARG TARGETARCH
+FROM ${DNSMASQ_GLIBC_BUILD_IMAGE} AS compile-glibc
 ARG DNSMASQ_VERSION
 WORKDIR /build
-RUN --mount=type=cache,id=dnsmasq-glibc-apk-${TARGETARCH},sharing=locked,target=/var/cache/apk \
-    apk add build-base coreutils binutils strace
-COPY --from=glibc-sysroot /sysroot /sysroot
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends build-essential strace; \
+    rm -rf /var/lib/apt/lists/*
 ADD ".cache/downloads/dnsmasq/dnsmasq-${DNSMASQ_VERSION}.tar.gz" /build/
 WORKDIR "/build/dnsmasq-${DNSMASQ_VERSION}"
 RUN set -eu; \
-    case "$TARGETARCH" in \
-        amd64) \
-            multiarch=x86_64-linux-gnu ;; \
-        arm64) \
-            multiarch=aarch64-linux-gnu ;; \
-        *) \
-            echo "Unsupported dnsmasq glibc architecture: $TARGETARCH" >&2; \
-            exit 1 ;; \
-    esac; \
-    libc="/sysroot/usr/lib/$multiarch"; \
-    libgcc="/sysroot/usr/lib/gcc/$multiarch/14"; \
-    gcc_headers=$(gcc -print-file-name=include); \
     make "-j$(nproc)" CC=gcc PREFIX=/out \
-        CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security -nostdinc -isystem $gcc_headers -isystem /sysroot/usr/include/$multiarch -isystem /sysroot/usr/include" \
-        LDFLAGS="-static-pie -nostdlib -Wl,-z,relro,-z,now,-z,noexecstack,-z,separate-code,--as-needed,--gc-sections $libc/rcrt1.o $libc/crti.o $libgcc/crtbeginS.o" \
-        LIBS="-Wl,--start-group $libc/libc.a $libgcc/libgcc.a $libgcc/libgcc_eh.a -Wl,--end-group $libgcc/crtendS.o $libc/crtn.o" \
+        CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
+        LDFLAGS="-static-pie -Wl,-z,relro,-z,now,-z,noexecstack,-z,separate-code,--as-needed,--gc-sections" \
         install
 RUN --network=none set -eu; \
     header=$(readelf -W -h /out/sbin/dnsmasq); \

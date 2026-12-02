@@ -21,7 +21,6 @@ import type { Alias, Document, Node, YAMLMap } from "yaml";
 import metadata from "../.github/action-inputs.json" with { type: "json" };
 
 interface ApprovedAction {
-  readonly commit: string;
   readonly inputs: Readonly<
     Record<
       string,
@@ -31,21 +30,17 @@ interface ApprovedAction {
 }
 
 const approvedActions = new Map(
-  Object.entries<ApprovedAction>(metadata).map(
-    ([reference, { commit, inputs }]) => [
-      reference,
-      /^[0-9a-f]{40}$/u.test(commit)
-        ? new Map(
-            Object.entries(inputs).map(([name, value]) => [
-              name.toLowerCase(),
-              value !== null && typeof value === "object" && "default" in value
-                ? ""
-                : value
-            ])
-          )
-        : null
-    ]
-  )
+  Object.entries<ApprovedAction>(metadata).map(([reference, { inputs }]) => [
+    reference,
+    new Map(
+      Object.entries(inputs).map(([name, value]) => [
+        name.toLowerCase(),
+        value !== null && typeof value === "object" && "default" in value
+          ? ""
+          : value
+      ])
+    )
+  ])
 );
 const workflowsDirectory = ".github/workflows";
 const implicitDefaults = new Map<string, boolean | number | string>([

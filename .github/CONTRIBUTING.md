@@ -98,9 +98,18 @@ pnpm fix
 
 The root package manifest references Node-side tooling through the pnpm workspace catalog.
 The lockfile records the resolved dependency graph.
-Run `pnpm run` from the repository root to list the current `check:*` scripts defined in [`package.json`](../package.json).
-`pnpm check` runs the full set of root scripts that match `check:*`.
+`check` runs these checks:
 
+- markdownlint-cli2
+- TypeScript validation
+- Ultracite
+- Formal verification
+- Go module checks
+- Download and manifest Go tests
+- golangci-lint
+- NilAway
+- Shell formatting
+- Jsonnet formatting
 Markdown validation uses pnpm and markdownlint-cli2, including the `code-block-style` rule for fenced code blocks.
 `fix` applies the following changes:
 
@@ -206,9 +215,6 @@ Publish through the feature branch and pull request rather than pushing changes 
 ## Verification
 
 Explain in the task context, pull request, or related issue when existing guards remain because inversion requires artificial flags or deeper nesting.
-
-Run `pnpm check:workflow-input-defaults` to check for action inputs that repeat their declared defaults.
-Run `pnpm check:test-workflow-input-defaults` to run the checker's tests.
 
 Run `go tool task test` for the retained command tests.
 The contributor check entrypoint includes these tests, `go tool task golangci-lint -- run ./...` checks, and `go tool task shfmt -- -d` formatting through Task.

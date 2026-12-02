@@ -35,7 +35,7 @@ This target builds a static PIE `dnsmasq` binary from source.
 
 ### glibc static PIE candidate
 
-`glibc.Dockerfile` builds with Alpine GCC and explicitly selects the glibc headers, startup objects, and static archives from Debian 13.
+`glibc.Dockerfile` builds the static PIE with the native GCC and glibc toolchain in `debian:13.8`.
 Snapshots and releases package the `sbin/dnsmasq` built by `musl.Dockerfile`.
 
 Run the candidate build from the repository root on a native Linux BuildKit host.
@@ -52,7 +52,8 @@ readelf -W -d .out/dnsmasq-glibc/sbin/dnsmasq
 ```
 
 Check for ELF type `DYN`, zero `INTERP` segments, and zero `NEEDED` entries.
-To run `dnsmasq -v` offline in one runtime image, select its tag with `RUNTIME_IMAGE`.
+The default image for the single-image offline `dnsmasq -v` check is `redhat/ubi10-minimal:10.3-1796082554`.
+Override the build argument `RUNTIME_IMAGE` to check a different tag.
 
 ```sh
 RUNTIME_IMAGE=debian:13.8-slim
