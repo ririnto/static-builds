@@ -9,39 +9,57 @@ import (
 	"testing"
 )
 
-func TestShellCheckPrefersEchoForPlainOutput(t *testing.T) {
-	t.Parallel()
-	checkout := t.TempDir()
-	env := slices.DeleteFunc(os.Environ(), func(variable string) bool {
-		return strings.HasPrefix(variable, "GIT_")
-	})
-	run := func(name string, args ...string) (string, error) {
-		command := exec.CommandContext(t.Context(), name, args...)
-		command.Dir = checkout
-		command.Env = env
-		output, err := command.CombinedOutput()
-		return string(output), err
-	}
-	mustRun := func(name string, args ...string) {
-		t.Helper()
-		if output, err := run(name, args...); err != nil {
-			t.Fatalf("%s %v: %v\n%s", name, args, err, output)
-		}
-	}
-	write := func(name, contents string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(checkout, name), []byte(contents), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"Taskfile.yaml", ".editorconfig", "go.mod", "go.sum"} {
-		data, err := os.ReadFile(filepath.Join("..", name))
+type taskFixture struct {
+	root string
+	env  []string
+}
+
+func newTaskFixture(t *testing.T, files ...string) taskFixture {
+	t.Helper()
+	env := slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
+	fixture := taskFixture{t.TempDir(), append(env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "METADATA_PATH_OVERRIDE=")}
+	for _, name := range append([]string{"Taskfile.yaml", "go.mod", "go.sum"}, files...) {
+		source, err := os.ReadFile(filepath.Join("..", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		write(name, string(data))
+		fixture.write(t, name, source)
 	}
-	mustRun("git", "init", "-q")
+	return fixture
+}
+
+func (fixture taskFixture) write(t *testing.T, name string, data []byte) {
+	t.Helper()
+	path := filepath.Join(fixture.root, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (fixture taskFixture) run(t *testing.T, name string, args ...string) ([]byte, error) {
+	return fixtureCommand(t, fixture.root, fixture.env, name, args...).CombinedOutput()
+}
+
+func (fixture taskFixture) mustRun(t *testing.T, name string, args ...string) {
+	t.Helper()
+	if output, err := fixture.run(t, name, args...); err != nil {
+		t.Fatalf("%s %v: %v\n%s", name, args, err, output)
+	}
+}
+
+func fixtureCommand(t *testing.T, dir string, env []string, name string, args ...string) *exec.Cmd {
+	command := exec.CommandContext(t.Context(), name, args...)
+	command.Dir, command.Env = dir, env
+	return command
+}
+
+func TestShellCheckPrefersEchoForPlainOutput(t *testing.T) {
+	t.Parallel()
+	fixture := newTaskFixture(t, ".editorconfig")
+	fixture.mustRun(t, "git", "init", "-q")
 
 	const controls = `echo 'Ready'
 printf '%s' 'Ready'
@@ -56,21 +74,20 @@ cat <<'OUTPUT'
 printf 'Ready\n'
 OUTPUT
 `
-	write("output.sh", controls)
-	mustRun("git", "add", "--", "output.sh")
-	mustRun("go", "tool", "task", "shfmt", "--", "-d")
+	fixture.write(t, "output.sh", []byte(controls))
+	fixture.mustRun(t, "git", "add", "--", "output.sh")
+	fixture.mustRun(t, "go", "tool", "task", "shfmt", "--", "-d")
 
-	write("output.sh", controls+`printf 'Ready\n'
+	fixture.write(t, "output.sh", []byte(controls+`printf 'Ready\n'
 printf '%s\n' "All done"
-`)
-	mustRun("go", "tool", "task", "shfmt", "--", "-w")
-	output, err := run("go", "tool", "task", "shfmt", "--", "-d")
+`))
+	output, err := fixture.run(t, "go", "tool", "task", "shfmt", "--", "-d")
 	if err == nil {
 		t.Fatalf("expected the shell check to fail for ordinary printf lines:\n%s", output)
 	}
-	if strings.Count(output, "R32/prefer-echo") != 2 ||
-		!strings.Contains(output, "output.sh:13: R32/prefer-echo") ||
-		!strings.Contains(output, "output.sh:14: R32/prefer-echo") {
+	if strings.Count(string(output), "R32/prefer-echo") != 2 ||
+		!strings.Contains(string(output), "output.sh:13: R32/prefer-echo") ||
+		!strings.Contains(string(output), "output.sh:14: R32/prefer-echo") {
 		t.Fatalf("expected diagnostics for both ordinary printf lines:\n%s", output)
 	}
 }
