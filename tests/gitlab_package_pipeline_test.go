@@ -28,9 +28,9 @@ func TestGitLabPackagePipeline(t *testing.T) {
 	}
 	const httpd = "apache-httpd"
 	tag := "httpd-" + versions[httpd] + "-1"
-	env := append(os.Environ(), "METADATA_PATH_OVERRIDE=")
+	fixture := taskFixture{root: "..", env: append(os.Environ(), "METADATA_PATH_OVERRIDE=")}
 	task := func(t *testing.T, args ...string) ([]byte, error) {
-		return fixtureCommand(t, "..", env, "go", append([]string{"tool", "task"}, args...)...).Output()
+		return fixture.command(t, "go", append([]string{"tool", "task"}, args...)...).Output()
 	}
 
 	for _, scenario := range []struct {

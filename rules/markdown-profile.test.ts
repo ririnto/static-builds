@@ -23,9 +23,10 @@ await test("reports the first box character and accepts an ASCII tree", () => {
   const [finding] = errors;
   strictEqual(errors.length, 1);
   deepStrictEqual(finding?.errorRange, [4, 1]);
-  strictEqual(finding?.lineNumber, 4);
-  deepStrictEqual(finding?.ruleNames, [rule]);
-  strictEqual(finding?.fixInfo, null);
+  deepStrictEqual(
+    [finding?.lineNumber, finding?.ruleNames, finding?.fixInfo],
+    [4, [rule], null]
+  );
 });
 
 await test("checks em dashes through the repository's existing rule", () => {
@@ -49,7 +50,7 @@ await test("checks em dashes through the repository's existing rule", () => {
   strictEqual(result.error, undefined);
   strictEqual(result.status, 1, result.stderr);
   const diagnostic = /^stdin:(?<line>\d+) error docs\/no-em-dash /gmu;
-  const lines = [...result.stderr.matchAll(diagnostic)].map((match) =>
+  const lines = Array.from(result.stderr.matchAll(diagnostic), (match) =>
     Number(match.groups?.line)
   );
   deepStrictEqual(lines, [1, 5, 7, 9, 21, 24, 28], result.stderr);
@@ -66,17 +67,14 @@ await test("reports sentence and clause joins without rewriting Markdown", () =>
     strings: { invalid, valid: read("valid.md.txt") }
   });
   deepStrictEqual(valid, []);
-  const expected = [1, 3, 5, 7, 9, 12, 14, 16];
+  deepStrictEqual(
+    errors.map((entry) => entry.lineNumber),
+    [1, 3, 5, 7, 9, 12, 14, 16]
+  );
   const sentence = "Put each sentence on its own source line.";
   const clause = "Do not join prose with semicolons.";
-  strictEqual(errors.length, expected.length);
-  for (const [index, error] of errors.entries()) {
-    const { errorDetail, lineNumber, ruleNames } = error;
-    strictEqual(lineNumber, expected[index]);
-    strictEqual(
-      errorDetail,
-      lineNumber === 7 || lineNumber === 16 ? clause : sentence
-    );
+  for (const { errorDetail: detail, lineNumber: line, ruleNames } of errors) {
+    strictEqual(detail, line === 7 || line === 16 ? clause : sentence);
     deepStrictEqual(ruleNames, [rule]);
   }
   strictEqual(applyFixes(invalid, errors), invalid);
