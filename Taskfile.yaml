@@ -98,6 +98,33 @@ tasks:
     cmds:
       - go tool jsonnetfmt {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}.gitlab/ci/package-pipeline.gitlab-ci.jsonnet
 
+  check-go:
+    desc: Run the contributor Go checks using one Task invocation
+    deps:
+      - test-nilaway-gogc
+      - task: nilaway
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "./..."'
+          NILAWAY_GOGC: "200"
+      - task: test
+      - task: golangci-lint
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "run" "./..."'
+      - task: tidy
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "-diff"'
+      - task: shfmt
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "-d"'
+      - task: jsonnetfmt
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "--test"'
+
   test:
     desc: Test Go commands
     cmds:
@@ -189,4 +216,33 @@ tasks:
   nilaway:
     desc: Analyze repository Go packages for potential nil dereferences
     cmds:
-      - go tool nilaway {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
+      - |-
+        {{if .NILAWAY_GOGC}}export GOGC=${GOGC-{{.NILAWAY_GOGC | shellQuote}}}
+        {{end}}go tool nilaway {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
+
+  test-nilaway-gogc:
+    desc: Check the GOGC values passed to the tuned NilAway command
+    cmds:
+      - |-
+        set -eu
+        probe=$(mktemp -d)
+        trap 'rm -rf -- "$probe"' EXIT
+        cat > "$probe/go" <<'GO_PROBE'
+        #!/bin/sh
+        set -eu
+        test "$#" -eq 3 && test "$1" = tool && test "$2" = nilaway && test "$3" = ./... || exit 2
+        printf 'GOGC=%s\n' "${GOGC-<unset>}"
+        GO_PROBE
+        chmod +x "$probe/go"
+        for input in unset empty off; do
+          case "$input" in
+            unset) unset GOGC; expected=200 ;;
+            empty) export GOGC=; expected= ;;
+            off) export GOGC=off; expected=off ;;
+          esac
+          actual=$(PATH="$probe:$PATH" {{.TASK_EXE | shellQuote}} nilaway NILAWAY_GOGC=200 -- ./...)
+          if [ "$actual" != "GOGC=$expected" ]; then
+            printf 'GOGC %s: got [%s], want [GOGC=%s]\n' "$input" "$actual" "$expected" >&2
+            exit 1
+          fi
+        done
