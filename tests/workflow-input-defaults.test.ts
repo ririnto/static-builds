@@ -6,8 +6,6 @@ import path from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 
-import { inspectWorkflows } from "../rules/workflow-input-defaults.ts";
-
 const fixture = (t: TestContext, files: Readonly<Record<string, string>>) => {
   const root = mkdtempSync(path.join(tmpdir(), "r35-"));
   t.after(() => {
@@ -34,14 +32,38 @@ const cli = (repository: string, status: number, ...options: string[]) => {
     ],
     { cwd: new URL("../", import.meta.url), encoding: "utf-8" }
   );
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
   assert.equal(result.status, status, result.stderr);
   return result;
 };
 
-const order = (entries: readonly object[]) =>
-  entries.map((entry) => JSON.stringify(entry)).toSorted();
+const code = "R35/workflow-input-defaults";
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const entry: unknown = JSON.parse(line);
+      assert.ok(entry !== null && typeof entry === "object");
+      return entry;
+    });
 
-await test("R35 reports only literals equal to declared defaults for the exact reference", (t) => {
+const jsonOutput = (root: string, status: number) => {
+  const { stdout, stderr } = cli(root, status, "--json");
+  assert.equal(stderr, "");
+  return lines(stdout);
+};
+
+const order = (rows: readonly unknown[]) =>
+  rows.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+const project = (row: object) =>
+  ["code", "file", "input", "reference", "line", "column"].map(
+    (field): unknown => Reflect.get(row, field)
+  );
+
+const literalCases = () => {
   const file = ".github/workflows/caller.yaml";
   const controls = `jobs:
   build:
@@ -90,7 +112,7 @@ await test("R35 reports only literals equal to declared defaults for the exact r
   scientific-midpoint: {default: "1.23456789012345E+15"}
 runs: {using: composite, steps: [{run: echo Ready, shell: sh}]}
 `;
-  const repository = fixture(t, {
+  const files = {
     [file]: controls,
     ".github/workflows/reusable.yml": `on:
   workflow_call:
@@ -108,8 +130,7 @@ jobs: {run: {steps: [{run: echo Ready}]}}
     ".github/actions/alternate/action.yaml": manifest
       .replace("local-rate:", "local-label:")
       .replace("default: 1e-5", "default: standard")
-  });
-  assert.deepEqual([...inspectWorkflows(repository)], []);
+  };
   const changes = [
     ["FETCH-DEPTH: &unused 0", "FETCH-DEPTH: &unused 1"],
     ['filter: "null"', "filter: null"],
@@ -150,17 +171,6 @@ jobs: {run: {steps: [{run: echo Ready}]}}
   for (const [before, after] of changes) {
     workflow = workflow.replace(before, after);
   }
-  writeFileSync(path.join(repository, file), workflow + aliases);
-  const diagnostics = [...inspectWorkflows(repository)].map((entry) => {
-    assert.ok(!("kind" in entry));
-    assert.equal(entry.file, file);
-    return JSON.stringify([
-      entry.input,
-      entry.reference,
-      entry.line,
-      entry.column
-    ]);
-  });
   const expected = [
     ["FETCH-DEPTH", "actions/checkout@v7", 6, 26],
     ["filter", "actions/checkout@v7", 6, 50],
@@ -180,16 +190,12 @@ jobs: {run: {steps: [{run: echo Ready}]}}
     ["fetch-depth", "actions/checkout@v7", 56, 24],
     ["fetch-depth", "actions/checkout@v7", 59, 12]
   ];
-  assert.equal(diagnostics.length, expected.length);
-  assert.deepEqual(
-    new Set(diagnostics),
-    new Set(expected.map((row) => JSON.stringify(row)))
-  );
-});
+  return { file, files, findings: workflow + aliases, expected };
+};
 
-await test("R35 traces shared YAML definitions and advises edits at the caller", (t) => {
+const aliasCases = () => {
   const file = ".github/workflows/aliases.yaml";
-  const repository = fixture(t, {
+  const files = {
     [file]: `jobs:
   source:
     steps: &steps
@@ -256,7 +262,7 @@ await test("R35 traces shared YAML definitions and advises edits at the caller",
       - uses: actions/setup-go@v7
         with: *unequal-inputs
 `
-  });
+  };
   const location = (line: number, column: number) => ({ file, line, column });
   const anchor = (
     name: string,
@@ -286,133 +292,189 @@ await test("R35 traces shared YAML definitions and advises edits at the caller",
   const keyInputs = anchor("key-inputs", [46, 15], [50, 15]);
   const outside = anchor("outside-inputs", [54, 15], [57, 15], [58, 10]);
   const unequal = anchor("unequal-inputs", [62, 15], [65, 15]);
-  const checkoutAction = "actions/checkout@v7";
+  const checkout = "actions/checkout@v7";
   const setupGo = "actions/setup-go@v7";
   const trivy = "aquasecurity/trivy-action@v0.36.0";
-  const checkoutAndGo = [checkoutAction, setupGo];
+  const checkoutOnly = [checkout];
+  const checkoutAndGo = [checkout, setupGo];
   const goAndTrivy = [setupGo, trivy];
-  const clean = (
-    line: number,
-    column: number,
-    advice: string,
-    anchors: object[],
-    actions = [checkoutAction]
-  ) => ({
-    ...location(line, column),
-    input: "clean",
-    reference: checkoutAction,
-    advice,
-    actions,
-    anchors
-  });
-  const credentials = (
-    line: number,
-    column: number,
-    advice: string,
-    anchors: object[]
-  ) => ({
-    ...clean(line, column, advice, anchors),
-    input: "persist-credentials"
-  });
-  const cache = (
-    line: number,
-    column: number,
-    advice: string,
-    anchors: object[],
-    reference = setupGo
-  ) => ({
-    ...location(line, column),
-    input: "cache",
-    reference,
-    advice,
-    actions: goAndTrivy,
-    anchors
-  });
   const stepInputs = [params, step, shared, key, value];
   const sequenceInputs = [params, steps, step, shared, key, value];
   const nestedCredentials = [nested, credentialsKey, enabled];
-  const expected = [
-    clean(7, 16, "hand-edit", sequenceInputs, checkoutAndGo),
-    cache(10, 11, "omit", [steps, equal, unused]),
-    clean(13, 9, "detach", stepInputs, checkoutAndGo),
-    clean(17, 11, "detach", [params, shared, key, value], checkoutAndGo),
-    clean(23, 13, "hand-edit", [key, value]),
-    clean(26, 18, "hand-edit", [value]),
-    cache(28, 15, "detach", [equal], trivy),
-    clean(30, 12, "detach", sequenceInputs, checkoutAndGo),
-    cache(30, 12, "detach", [steps, equal]),
-    credentials(35, 28, "hand-edit", [credentialsKey, enabled]),
-    clean(38, 18, "hand-edit", [nested, enabled]),
-    credentials(40, 13, "hand-edit", nestedCredentials),
-    clean(42, 15, "hand-edit", [nested, enabled]),
-    credentials(42, 15, "hand-edit", nestedCredentials),
-    credentials(47, 13, "hand-edit", [keyInputs, credentialsKey]),
-    credentials(50, 15, "detach", [keyInputs, credentialsKey]),
-    clean(55, 11, "hand-edit", [outside]),
-    clean(57, 15, "detach", [outside]),
-    clean(63, 11, "hand-edit", [unequal], checkoutAndGo)
-  ];
-  const actual = [...inspectWorkflows(repository)];
-  assert.deepEqual(order(actual), order(expected));
-});
+  const credential = "persist-credentials";
+  const rows = [
+    [7, 16, "clean", checkout, "hand-edit", sequenceInputs, checkoutAndGo],
+    [10, 11, "cache", setupGo, "omit", [steps, equal, unused], goAndTrivy],
+    [13, 9, "clean", checkout, "detach", stepInputs, checkoutAndGo],
+    [
+      17,
+      11,
+      "clean",
+      checkout,
+      "detach",
+      [params, shared, key, value],
+      checkoutAndGo
+    ],
+    [23, 13, "clean", checkout, "hand-edit", [key, value], checkoutOnly],
+    [26, 18, "clean", checkout, "hand-edit", [value], checkoutOnly],
+    [28, 15, "cache", trivy, "detach", [equal], goAndTrivy],
+    [30, 12, "clean", checkout, "detach", sequenceInputs, checkoutAndGo],
+    [30, 12, "cache", setupGo, "detach", [steps, equal], goAndTrivy],
+    [
+      35,
+      28,
+      credential,
+      checkout,
+      "hand-edit",
+      [credentialsKey, enabled],
+      checkoutOnly
+    ],
+    [38, 18, "clean", checkout, "hand-edit", [nested, enabled], checkoutOnly],
+    [
+      40,
+      13,
+      credential,
+      checkout,
+      "hand-edit",
+      nestedCredentials,
+      checkoutOnly
+    ],
+    [42, 15, "clean", checkout, "hand-edit", [nested, enabled], checkoutOnly],
+    [
+      42,
+      15,
+      credential,
+      checkout,
+      "hand-edit",
+      nestedCredentials,
+      checkoutOnly
+    ],
+    [
+      47,
+      13,
+      credential,
+      checkout,
+      "hand-edit",
+      [keyInputs, credentialsKey],
+      checkoutOnly
+    ],
+    [
+      50,
+      15,
+      credential,
+      checkout,
+      "detach",
+      [keyInputs, credentialsKey],
+      checkoutOnly
+    ],
+    [55, 11, "clean", checkout, "hand-edit", [outside], checkoutOnly],
+    [57, 15, "clean", checkout, "detach", [outside], checkoutOnly],
+    [63, 11, "clean", checkout, "hand-edit", [unequal], checkoutAndGo]
+  ] as const;
+  const expected = rows.map(
+    ([line, column, input, reference, advice, anchors, actions]) => ({
+      code,
+      file,
+      line,
+      column,
+      input,
+      reference,
+      advice,
+      actions,
+      anchors
+    })
+  );
+  return { file, files, expected };
+};
 
-await test("R35 lists contextual defaults and calls lacking safe metadata", (t) => {
-  const file = ".github/workflows/review.yaml";
-  const local = "{uses: ./local, with: {label: standard}}";
-  const manifest = "inputs: {label: {default: standard}}\n";
-  const repository = fixture(t, {
-    [file]: `jobs:
+const unavailable = ".github/workflows/unavailable.yaml";
+const review = ".github/workflows/local.yaml";
+const local = "{uses: ./local, with: {label: standard}}";
+const manifest = "inputs: {label: {default: standard}}\n";
+const unavailableFiles = {
+  [unavailable]: `jobs:
   external: {steps: [{uses: example/action@v1, with: {label: standard}}]}
   unreadable: {steps: [{uses: ./unreadable, with: {label: standard}}]}
+`,
+  "unreadable/action.yaml": "inputs: [\n"
+};
+const reviewFiles = {
+  [review]: `jobs:
   checkout: {steps: [{uses: actions/checkout@v7, with: {repository: example/other}}, ${local}]}
   ref: {steps: [{uses: actions/checkout@v7, with: {ref: other}}, ${local}]}
   write: {steps: [{run: echo replacement > local/action.yaml}, ${local}]}
   script: {steps: [{run: ./unreadable.sh}, ${local}]}
   dual: {steps: [{uses: ./dual, with: {label: standard}}]}
 `,
-    "unreadable/action.yaml": "inputs: [\n",
-    "local/action.yaml": manifest,
-    "dual/action.yml": manifest,
-    "dual/action.yaml": manifest
-  });
-  assert.deepEqual([...inspectWorkflows(repository)], []);
-  const entries = [...inspectWorkflows(repository, "list")];
-  const contextual = entries.filter(
-    (entry) => "kind" in entry && entry.kind === "context-dependent"
+  "local/action.yaml": manifest,
+  "dual/action.yml": manifest,
+  "dual/action.yaml": manifest
+};
+const unavailableRows = [
+  [
+    2,
+    29,
+    "example/action@v1",
+    "No approved metadata for this external reference"
+  ],
+  [3, 31, "./unreadable", "Local input metadata is unavailable"]
+] as const;
+const localRows = [
+  [2, 93, "./local", "Earlier checkout can change workspace contents"],
+  [3, 73, "./local", "Earlier checkout can change workspace contents"],
+  [4, 71, "./local", "Earlier script can change workspace contents"],
+  [5, 51, "./local", "Earlier script can change workspace contents"],
+  [6, 25, "./dual", "Directory has both action.yml and action.yaml"]
+] as const;
+
+const reviewsFor = (
+  file: string,
+  rows: readonly (readonly [number, number, string, string])[]
+) =>
+  rows.map(([line, column, reference, reason]) => ({
+    kind: "left-to-review",
+    file,
+    line,
+    column,
+    reference,
+    reason
+  }));
+
+await test("R35 lists contextual defaults and unsafe calls without findings", (t) => {
+  const root = fixture(t, { ...unavailableFiles, ...reviewFiles });
+  assert.deepEqual(jsonOutput(root, 0), []);
+  const { stdout, stderr } = cli(root, 0, "--list");
+  assert.equal(stderr, "");
+  const entries = lines(stdout);
+  const reviews = entries.filter(
+    (row) => "kind" in row && row.kind === "left-to-review"
   );
+  const contextual = entries.filter(
+    (row) => "kind" in row && row.kind === "context-dependent"
+  );
+  assert.deepEqual(reviews, [
+    ...reviewsFor(review, localRows),
+    ...reviewsFor(unavailable, unavailableRows)
+  ]);
+  assert.equal(entries.length, 30);
   assert.equal(contextual.length, 23);
   assert.ok(
     contextual.some(
-      ({ reference, input, condition }) =>
-        reference === "actions/setup-go@v7" &&
-        input === "cache-dependency-path" &&
-        condition.trim().length > 0
+      (row) =>
+        "reference" in row &&
+        row.reference === "actions/setup-go@v7" &&
+        "input" in row &&
+        row.input === "cache-dependency-path" &&
+        "condition" in row &&
+        typeof row.condition === "string" &&
+        row.condition.trim().length > 0
     )
-  );
-  assert.deepEqual(
-    entries
-      .filter((entry) => "kind" in entry && entry.kind === "left-to-review")
-      .map((entry) => [entry.file, entry.line, entry.reference, entry.reason]),
-    [
-      [
-        file,
-        2,
-        "example/action@v1",
-        "No approved metadata for this external reference"
-      ],
-      [file, 3, "./unreadable", "Local input metadata is unavailable"],
-      [file, 4, "./local", "Earlier checkout can change workspace contents"],
-      [file, 5, "./local", "Earlier checkout can change workspace contents"],
-      [file, 6, "./local", "Earlier script can change workspace contents"],
-      [file, 7, "./local", "Earlier script can change workspace contents"],
-      [file, 8, "./dual", "Directory has both action.yml and action.yaml"]
-    ]
   );
 });
 
-await test("R35 skips files without invocations and preserves CLI streams, status, and positions", (t) => {
+const continuationCases = () => {
   const file = ".github/workflows/z-control.yaml";
-  const repository = fixture(t, {
+  const files = {
     ".github/workflows/empty.yaml": "",
     ".github/workflows/comments-only.yaml": "# no workflow\n",
     ".github/workflows/no-jobs.yaml": "name: No jobs\n",
@@ -420,7 +482,7 @@ await test("R35 skips files without invocations and preserves CLI streams, statu
       "jobs: {absent: {runs-on: ubuntu-latest}}\n",
     [file]:
       "jobs:\n  check:\n    steps:\n      - uses: actions/setup-go@v7\n        with:\n          cache: true\n"
-  });
+  };
   const reference = "actions/setup-go@v7";
   const row = {
     file,
@@ -432,24 +494,42 @@ await test("R35 skips files without invocations and preserves CLI streams, statu
     actions: [reference],
     anchors: []
   };
-  assert.deepEqual([...inspectWorkflows(repository)], [row]);
-  const json = cli(repository, 1, "--json");
-  assert.equal(
-    json.stdout,
-    `${JSON.stringify({ code: "R35/workflow-input-defaults", ...row })}\n`
+  return { file, files, expected: { code, ...row } };
+};
+
+await test("R35 reports literal, alias, and sorted continuation findings with CLI streams", (t) => {
+  const literal = literalCases();
+  const alias = aliasCases();
+  const continuation = continuationCases();
+  assert.deepEqual(jsonOutput(fixture(t, literal.files), 0), []);
+  const root = fixture(t, {
+    ...literal.files,
+    [literal.file]: literal.findings,
+    ...alias.files,
+    ...continuation.files
+  });
+  const findings = jsonOutput(root, 1);
+  const at = (file: string) =>
+    findings.filter((entry) => "file" in entry && entry.file === file);
+  assert.deepEqual(
+    order(at(literal.file).map(project)),
+    order(literal.expected.map((row) => [code, literal.file, ...row]))
   );
-  assert.equal(json.stderr, "");
-  const plain = cli(repository, 1);
+  assert.deepEqual(order(at(alias.file)), order(alias.expected));
+  assert.deepEqual(at(continuation.file), [continuation.expected]);
+  const count = literal.expected.length + alias.expected.length + 1;
+  assert.equal(findings.length, count);
+  const plain = cli(root, 1);
   assert.equal(plain.stdout, "");
-  assert.equal(
-    plain.stderr,
-    `${file}:6:11: R35/workflow-input-defaults: "cache" for "${reference}" equals the default. Omit "cache".\n`
+  const diagnostics = plain.stderr.trimEnd().split("\n");
+  assert.equal(diagnostics.length, count);
+  assert.ok(
+    diagnostics.includes(
+      `${alias.file}:26:18: ${code}: "clean" for "actions/checkout@v7" equals the default. Hand edit "clean" and preserve its alias references. &value is defined at ${alias.file}:7:23 and used at ${alias.file}:23:13, ${alias.file}:26:18.`
+    )
   );
-  const list = cli(repository, 0, "--list");
-  const entries = [...inspectWorkflows(repository, "list")];
   assert.equal(
-    list.stdout,
-    entries.map((entry) => `${JSON.stringify(entry)}\n`).join("")
+    diagnostics.at(-1),
+    `${continuation.file}:6:11: ${code}: "cache" for "actions/setup-go@v7" equals the default. Omit "cache".`
   );
-  assert.equal(list.stderr, "");
 });
