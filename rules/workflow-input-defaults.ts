@@ -49,15 +49,6 @@ const implicitDefaults = new Map<string, boolean | number | string>([
   ["string", ""]
 ]);
 
-const { values: options } = parseArgs({
-  options: {
-    json: { type: "boolean" },
-    list: { type: "boolean" },
-    repository: { type: "string" }
-  }
-});
-const repository = realpathSync(options.repository ?? ".");
-
 const resolve = (document: Document, node: unknown): unknown =>
   isAlias(node) ? node.resolve(document) : node;
 
@@ -186,7 +177,7 @@ const localActionDefaults = (file: string): Map<string, string> => {
   return defaults;
 };
 
-const manifest = (directory: string) => {
+const manifest = (repository: string, directory: string) => {
   try {
     const root = realpathSync(path.join(repository, directory));
     if (root === repository || root.startsWith(`${repository}${path.sep}`)) {
@@ -238,17 +229,32 @@ const location = (
 const locationText = ({ file, line, column }: Location) =>
   `${file}:${line}:${column}`;
 
-const report = (
-  finding: Location & {
-    readonly input: string;
-    readonly reference: string;
-    readonly advice: Advice;
-    readonly actions: readonly string[];
-    readonly anchors: readonly Anchor[];
-  }
-) => {
+interface Finding extends Location {
+  readonly input: string;
+  readonly reference: string;
+  readonly advice: Advice;
+  readonly actions: readonly string[];
+  readonly anchors: readonly Anchor[];
+}
+
+interface ContextualDefault {
+  readonly kind: "context-dependent";
+  readonly reference: string;
+  readonly input: string;
+  readonly condition: string;
+}
+
+interface ReviewEntry extends Location {
+  readonly kind: "left-to-review";
+  readonly reference: string;
+  readonly reason: string;
+}
+
+type Inspection = Finding | ContextualDefault | ReviewEntry;
+
+const report = (finding: Finding, json: boolean) => {
   const code = "R35/workflow-input-defaults";
-  if (options.json === true) {
+  if (json) {
     process.stdout.write(`${JSON.stringify({ code, ...finding })}\n`);
   } else {
     const { input, reference, advice, actions, anchors } = finding;
@@ -277,58 +283,38 @@ const report = (
   process.exitCode = 1;
 };
 
-const listEntry = (entry: object) => {
-  process.stdout.write(`${JSON.stringify(entry)}\n`);
-};
-
-if (options.list === true) {
-  for (const [reference, { inputs }] of Object.entries<ApprovedAction>(
-    metadata
-  )) {
-    for (const [input, value] of Object.entries(inputs)) {
-      if (value !== null && typeof value === "object" && "context" in value) {
-        listEntry({
-          kind: "context-dependent",
-          reference,
-          input,
-          condition: value.context
-        });
-      }
-    }
-  }
-}
-
-const workflows = new Map(
-  readdirSync(path.join(repository, workflowsDirectory), {
-    withFileTypes: true
-  })
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))
-    )
-    .map(({ name }) => name)
-    .toSorted()
-    .map((name) => {
-      const file = `${workflowsDirectory}/${name}`;
-      const lines = new LineCounter();
-      const source = readFileSync(path.join(repository, file), "utf-8");
-      const parser = new Parser((offset) => {
-        lines.addNewLine(offset);
-      });
-      const tokens = [...parser.parse(source)];
-      const [document, extra] = new Composer({ keepSourceTokens: true })
-        .compose(tokens, true, source.length)
-        .toArray();
-      if (document === undefined || extra !== undefined) {
-        throw new Error(`${file}: expected one YAML document`);
-      }
-      return [
-        `./${file}`,
-        { document: checkedDocument(file, document), lines, tokens }
-      ];
+const readWorkflows = (repository: string) =>
+  new Map(
+    readdirSync(path.join(repository, workflowsDirectory), {
+      withFileTypes: true
     })
-);
+      .filter(
+        (entry) =>
+          entry.isFile() &&
+          (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"))
+      )
+      .map(({ name }) => name)
+      .toSorted()
+      .map((name) => {
+        const file = `${workflowsDirectory}/${name}`;
+        const lines = new LineCounter();
+        const source = readFileSync(path.join(repository, file), "utf-8");
+        const parser = new Parser((offset) => {
+          lines.addNewLine(offset);
+        });
+        const tokens = [...parser.parse(source)];
+        const [document, extra] = new Composer({ keepSourceTokens: true })
+          .compose(tokens, true, source.length)
+          .toArray();
+        if (document === undefined || extra !== undefined) {
+          throw new Error(`${file}: expected one YAML document`);
+        }
+        return [
+          `./${file}`,
+          { document: checkedDocument(file, document), lines, tokens }
+        ];
+      })
+  );
 
 const localPath = (reference: string): string | null => {
   const relative = reference.slice(2);
@@ -344,7 +330,10 @@ const localPath = (reference: string): string | null => {
   return `./${relative}`;
 };
 
-const reusableDefaults = (reference: string) => {
+const reusableDefaults = (
+  workflows: ReturnType<typeof readWorkflows>,
+  reference: string
+) => {
   const filename = localPath(reference);
   const document = filename === null ? null : workflows.get(filename)?.document;
   if (document) {
@@ -452,250 +441,451 @@ const workspaceRisk = (
     : "Earlier script can change workspace contents";
 };
 
-for (const [file, { document, lines, tokens }] of workflows) {
-  const jobsEntry = fieldPair(document, document.contents, "jobs");
-  const jobs = resolve(document, jobsEntry?.value);
-  if (isMap(jobs)) {
-    const aliases = new Map<Node, Alias[]>();
-    visit(document, {
-      Alias(_key, alias) {
-        const definition = alias.resolve(document);
-        if (definition) {
-          const uses = aliases.get(definition);
-          if (uses) {
-            uses.push(alias);
-          } else {
-            aliases.set(definition, [alias]);
-          }
-        }
-      }
-    });
+interface Project {
+  readonly repository: string;
+  readonly workflows: ReturnType<typeof readWorkflows>;
+}
 
-    const anchorOffsets = new Map<CST.Token, number>();
-    for (const token of tokens) {
-      if (token.type === "document") {
-        CST.visit(token, ({ start, key, sep, value }) => {
-          const keyAnchor = start.find(({ type }) => type === "anchor");
-          const valueAnchor = sep?.find(({ type }) => type === "anchor");
-          if (key && keyAnchor) {
-            anchorOffsets.set(key, keyAnchor.offset);
-          }
-          if (value) {
-            const anchor = sep ? valueAnchor : keyAnchor;
-            if (anchor) {
-              anchorOffsets.set(value, anchor.offset);
-            }
-          }
-        });
-      }
+interface Workflow {
+  readonly document: Document;
+  readonly file: string;
+  readonly lines: LineCounter;
+}
+
+interface RawInvocation {
+  readonly reference: string | null;
+  readonly precedingRisk: string | null;
+  readonly reusable: boolean;
+  readonly referenceNode: unknown;
+  readonly inputs: unknown;
+  readonly structure: readonly unknown[];
+  readonly path: readonly unknown[];
+}
+
+type Defaults =
+  | {
+      readonly kind: "workflow";
+      readonly target: NonNullable<ReturnType<typeof reusableDefaults>>;
     }
+  | { readonly kind: "action"; readonly inputs: ReadonlyMap<string, unknown> }
+  | { readonly kind: "unavailable"; readonly reason: string };
 
-    const consumers = new Map<YAMLMap, Invocation[]>();
-    const workflowDefaults = readField(document, document.contents, "defaults");
-    const workflowRun = readField(document, workflowDefaults, "run");
-    for (const { key: jobKey, value: rawJob } of jobs.items) {
-      const job = resolve(document, rawJob);
-      const stepsEntry = fieldPair(document, job, "steps");
-      const steps = resolve(document, stepsEntry?.value);
-      const reusable = !isSeq(steps);
-      const invocations = reusable ? [rawJob] : steps.items;
-      const jobDefaults = readField(document, job, "defaults");
-      const jobRun = readField(document, jobDefaults, "run");
-      const shell =
-        readField(document, jobRun, "shell") ??
-        readField(document, workflowRun, "shell");
-      let priorRisk: string | null = null;
-      for (const rawInvocation of invocations) {
-        const invocation = resolve(document, rawInvocation);
-        const uses = fieldPair(document, invocation, "uses");
-        const resolvedReference = literal(resolve(document, uses?.value));
-        const reference =
-          typeof resolvedReference === "string" ? resolvedReference : null;
-        const precedingRisk = priorRisk;
-        if (!reusable) {
-          priorRisk ??= workspaceRisk(document, invocation, shell, reference);
-        }
-        const withEntry = fieldPair(document, invocation, "with");
-        const inputs = resolve(document, withEntry?.value);
-        const structure = [
-          jobsEntry?.value,
-          rawJob,
-          stepsEntry?.value,
-          rawInvocation,
-          withEntry?.value
-        ];
-        const mappingAlias = structure.find(isAlias);
-        const workspace = reference?.startsWith("./") === true;
-        const local =
-          reference !== null && (workspace || reference.startsWith("$/"));
-        const directory =
-          local && reference !== null ? localPath(reference) : null;
-        const target =
-          reusable && local && reference !== null
-            ? reusableDefaults(reference)
-            : null;
-        let action: ReadonlyMap<string, unknown> | null | undefined;
-        let reason: string | null = null;
-        if (!reusable && reference !== null) {
-          if (!local) {
-            action = approvedActions.get(reference);
-          } else if (directory !== null) {
-            const localManifest = manifest(directory);
-            if (localManifest.kind === "ambiguous") {
-              reason = "Directory has both action.yml and action.yaml";
-            } else if (localManifest.kind === "available") {
-              reason = workspace ? precedingRisk : null;
-              if (reason === null) {
-                action = localManifest.defaults;
-              }
-            }
-          }
-        }
-        if (options.list === true) {
-          if (reference !== null && !target && !action) {
-            const use = structure.slice(0, -1).find(isAlias) ?? uses?.value;
-            if (isNode(use) && use.range) {
-              listEntry({
-                kind: "left-to-review",
-                ...location(file, lines, use.range[0]),
-                reference,
-                reason:
-                  reason ??
-                  (local
-                    ? "Local input metadata is unavailable"
-                    : "No approved metadata for this external reference")
-              });
-            }
-          }
-        } else if (isMap(inputs) && inputs.items.length !== 0) {
-          const caller: Invocation = {
-            reference,
-            mappingAlias,
-            path: [
-              document.contents,
-              jobsEntry?.key,
-              jobKey,
-              stepsEntry?.key,
-              withEntry?.key,
-              ...structure
-            ],
-            matchesDefault(name, input) {
-              if (input === undefined) {
-                return false;
-              }
-              if (target) {
-                return matchesReusableDefault(target, name, input);
-              }
-              const value = action?.get(name.toLowerCase());
-              return (
-                typeof value === "string" &&
-                !value.includes("${{") &&
-                value === inputText(input)
-              );
-            }
-          };
-          const callers = consumers.get(inputs);
-          if (callers) {
-            callers.push(caller);
-          } else {
-            consumers.set(inputs, [caller]);
-          }
-        }
+const calls = function* calls(
+  document: Document,
+  jobs: YAMLMap,
+  jobsEntry: ReturnType<typeof fieldPair>
+): Generator<RawInvocation> {
+  const workflowDefaults = readField(document, document.contents, "defaults");
+  const workflowRun = readField(document, workflowDefaults, "run");
+  for (const { key: jobKey, value: rawJob } of jobs.items) {
+    const job = resolve(document, rawJob);
+    const stepsEntry = fieldPair(document, job, "steps");
+    const steps = resolve(document, stepsEntry?.value);
+    const reusable = !isSeq(steps);
+    const invocations = reusable ? [rawJob] : steps.items;
+    const jobDefaults = readField(document, job, "defaults");
+    const jobRun = readField(document, jobDefaults, "run");
+    const shell =
+      readField(document, jobRun, "shell") ??
+      readField(document, workflowRun, "shell");
+    let priorRisk: string | null = null;
+    for (const rawInvocation of invocations) {
+      const invocation = resolve(document, rawInvocation);
+      const uses = fieldPair(document, invocation, "uses");
+      const value = literal(resolve(document, uses?.value));
+      const reference = typeof value === "string" ? value : null;
+      const precedingRisk = priorRisk;
+      if (!reusable) {
+        priorRisk ??= workspaceRisk(document, invocation, shell, reference);
       }
-    }
-
-    for (const [inputs, callers] of consumers) {
-      const actions = [
-        ...new Set(
-          callers.map(({ reference }) => reference ?? "unresolved action")
-        )
+      const withEntry = fieldPair(document, invocation, "with");
+      const inputs = resolve(document, withEntry?.value);
+      const structure = [
+        jobsEntry?.value,
+        rawJob,
+        stepsEntry?.value,
+        rawInvocation,
+        withEntry?.value
       ];
-      const knownUses = new Set(
-        callers.flatMap((caller) => caller.path.filter(isAlias))
+      yield {
+        reference,
+        precedingRisk,
+        reusable,
+        referenceNode: uses?.value,
+        inputs,
+        structure,
+        path: [
+          document.contents,
+          jobsEntry?.key,
+          jobKey,
+          stepsEntry?.key,
+          withEntry?.key,
+          ...structure
+        ]
+      };
+    }
+  }
+};
+
+const lookupDefaults = (project: Project, call: RawInvocation): Defaults => {
+  const { reference, reusable, precedingRisk } = call;
+  const workspace = reference?.startsWith("./") === true;
+  const local = workspace || reference?.startsWith("$/") === true;
+  const unavailable: Defaults = {
+    kind: "unavailable",
+    reason: local
+      ? "Local input metadata is unavailable"
+      : "No approved metadata for this external reference"
+  };
+  if (reference === null) {
+    return unavailable;
+  }
+  if (reusable) {
+    const target = local
+      ? reusableDefaults(project.workflows, reference)
+      : null;
+    return target === null ? unavailable : { kind: "workflow", target };
+  }
+  if (!local) {
+    const inputs = approvedActions.get(reference);
+    return inputs === undefined ? unavailable : { kind: "action", inputs };
+  }
+  const directory = localPath(reference);
+  if (directory === null) {
+    return unavailable;
+  }
+  const localManifest = manifest(project.repository, directory);
+  if (localManifest.kind === "ambiguous") {
+    return {
+      kind: "unavailable",
+      reason: "Directory has both action.yml and action.yaml"
+    };
+  }
+  if (localManifest.kind === "unavailable") {
+    return unavailable;
+  }
+  if (workspace && precedingRisk !== null) {
+    return { kind: "unavailable", reason: precedingRisk };
+  }
+  return { kind: "action", inputs: localManifest.defaults };
+};
+
+const bindDefaults = (
+  { reference, path: ancestors, structure }: RawInvocation,
+  defaults: Defaults
+): Invocation => ({
+  reference,
+  path: ancestors,
+  mappingAlias: structure.find(isAlias),
+  matchesDefault(name, input) {
+    if (input === undefined || defaults.kind === "unavailable") {
+      return false;
+    }
+    if (defaults.kind === "workflow") {
+      return matchesReusableDefault(defaults.target, name, input);
+    }
+    const value = defaults.inputs.get(name.toLowerCase());
+    return (
+      typeof value === "string" &&
+      !value.includes("${{") &&
+      value === inputText(input)
+    );
+  }
+});
+
+const review = (
+  workflow: Workflow,
+  call: RawInvocation,
+  defaults: Defaults
+): ReviewEntry | undefined => {
+  const { reference, structure, referenceNode } = call;
+  if (reference !== null && defaults.kind === "unavailable") {
+    const use = structure.slice(0, -1).find(isAlias) ?? referenceNode;
+    if (isNode(use) && use.range) {
+      return {
+        kind: "left-to-review",
+        ...location(workflow.file, workflow.lines, use.range[0]),
+        reference,
+        reason: defaults.reason
+      };
+    }
+  }
+  return undefined;
+};
+
+const indexAliases = (document: Document) => {
+  const aliases = new Map<Node, Alias[]>();
+  visit(document, {
+    Alias(_key, alias) {
+      const definition = alias.resolve(document);
+      if (definition) {
+        const uses = aliases.get(definition);
+        if (uses) {
+          uses.push(alias);
+        } else {
+          aliases.set(definition, [alias]);
+        }
+      }
+    }
+  });
+  return aliases;
+};
+
+const indexAnchorOffsets = (tokens: readonly CST.Token[]) => {
+  const offsets = new Map<CST.Token, number>();
+  for (const token of tokens) {
+    if (token.type === "document") {
+      CST.visit(token, ({ start, key, sep, value }) => {
+        const keyAnchor = start.find(({ type }) => type === "anchor");
+        const valueAnchor = sep?.find(({ type }) => type === "anchor");
+        if (key && keyAnchor) {
+          offsets.set(key, keyAnchor.offset);
+        }
+        if (value) {
+          const anchor = sep ? valueAnchor : keyAnchor;
+          if (anchor) {
+            offsets.set(value, anchor.offset);
+          }
+        }
+      });
+    }
+  }
+  return offsets;
+};
+
+interface AnchorIndex {
+  readonly aliases: ReadonlyMap<Node, readonly Alias[]>;
+  readonly offsets: ReadonlyMap<CST.Token, number>;
+}
+
+const editAdvice = (
+  mappingAlias: Alias | undefined,
+  source: { readonly key: unknown; readonly value: unknown },
+  shared: boolean
+): Advice => {
+  if (isAlias(source.value)) {
+    return "hand-edit";
+  }
+  if (mappingAlias !== undefined) {
+    return "detach";
+  }
+  return isAlias(source.key) || shared ? "hand-edit" : "omit";
+};
+
+const describeAnchor = (
+  workflow: Workflow,
+  anchors: AnchorIndex,
+  node: unknown,
+  removingInput: boolean
+): Anchor | undefined => {
+  if (isNode(node) && !isAlias(node) && node.anchor !== undefined) {
+    const uses = anchors.aliases.get(node);
+    if (uses || removingInput) {
+      const offset =
+        (node.srcToken && anchors.offsets.get(node.srcToken)) ??
+        node.range?.[0];
+      if (offset !== undefined) {
+        const { file, lines } = workflow;
+        return {
+          name: node.anchor,
+          definition: location(file, lines, offset),
+          uses: (uses ?? []).flatMap((alias) =>
+            alias.range ? [location(file, lines, alias.range[0])] : []
+          )
+        };
+      }
+    }
+  }
+  return undefined;
+};
+
+interface Mapping {
+  readonly workflow: Workflow;
+  readonly anchors: AnchorIndex;
+  readonly actions: readonly string[];
+  readonly knownUses: ReadonlySet<Alias>;
+}
+
+interface Input {
+  readonly key: unknown;
+  readonly value: unknown;
+  readonly resolvedKey: Node;
+  readonly resolvedValue: unknown;
+  readonly name: string;
+}
+
+const inputFinding = (
+  mapping: Mapping,
+  source: Input,
+  caller: Invocation,
+  allMatch: boolean
+): Finding | undefined => {
+  const { workflow, anchors } = mapping;
+  const { reference, mappingAlias, path: ancestors } = caller;
+  const { key, value, resolvedKey, resolvedValue, name } = source;
+  const inputAlias = [value, key].find(isAlias);
+  const offset = (mappingAlias ?? inputAlias ?? resolvedKey).range?.[0];
+  if (reference === null || offset === undefined) {
+    return undefined;
+  }
+  const scalarIsShared =
+    (isNode(resolvedValue) && anchors.aliases.has(resolvedValue)) ||
+    anchors.aliases.has(resolvedKey);
+  const nodes = new Set(
+    [...ancestors, key, value].map((node) => resolve(workflow.document, node))
+  );
+  const outsideConsumer = [...nodes].some(
+    (node) =>
+      (isMap(node) || isSeq(node)) &&
+      anchors.aliases
+        .get(node)
+        ?.some((alias) => !mapping.knownUses.has(alias)) === true
+  );
+  const advice = editAdvice(
+    mappingAlias,
+    source,
+    scalarIsShared || outsideConsumer || !allMatch
+  );
+  const definitions = [...nodes].flatMap((node) => {
+    const anchor = describeAnchor(
+      workflow,
+      anchors,
+      node,
+      advice === "omit" && (node === resolvedKey || node === resolvedValue)
+    );
+    return anchor === undefined ? [] : [anchor];
+  });
+  return {
+    ...location(workflow.file, workflow.lines, offset),
+    input: name,
+    reference,
+    advice,
+    actions: mapping.actions,
+    anchors: definitions
+  };
+};
+
+const inspectMapping = function* inspectMapping(
+  workflow: Workflow,
+  anchors: AnchorIndex,
+  inputs: YAMLMap,
+  consumers: readonly Invocation[]
+): Generator<Finding> {
+  const { document } = workflow;
+  const mapping: Mapping = {
+    workflow,
+    anchors,
+    actions: [
+      ...new Set(
+        consumers.map(({ reference }) => reference ?? "unresolved action")
+      )
+    ],
+    knownUses: new Set(
+      consumers.flatMap((caller) => caller.path.filter(isAlias))
+    )
+  };
+  for (const { key, value } of inputs.items) {
+    const resolvedKey = resolve(document, key);
+    const resolvedValue = resolve(document, value);
+    const name = literal(resolvedKey);
+    if (typeof name === "string" && isScalar(resolvedKey)) {
+      const input = literal(resolvedValue);
+      const matching = consumers.filter(({ matchesDefault }) =>
+        matchesDefault(name, input)
       );
-      for (const { key, value } of inputs.items) {
-        const inputKey = resolve(document, key);
-        const inputValue = resolve(document, value);
-        const name = literal(inputKey);
-        if (typeof name === "string" && isScalar(inputKey)) {
-          const input = literal(inputValue);
-          const matching = callers.filter(({ matchesDefault }) =>
-            matchesDefault(name, input)
-          );
-          for (const caller of matching) {
-            const { reference, mappingAlias } = caller;
-            const inputAlias = [value, key].find(isAlias);
-            const offset = (mappingAlias ?? inputAlias ?? inputKey).range?.[0];
-            if (reference !== null && offset !== undefined) {
-              const scalarIsShared =
-                (isNode(inputValue) && aliases.has(inputValue)) ||
-                aliases.has(inputKey);
-              const anchors: Anchor[] = [];
-              const nodes = new Set(
-                [...caller.path, key, value].map((node) =>
-                  resolve(document, node)
-                )
-              );
-              const outsideConsumer = [...nodes].some(
-                (node) =>
-                  (isMap(node) || isSeq(node)) &&
-                  aliases.get(node)?.some((alias) => !knownUses.has(alias)) ===
-                    true
-              );
-              let advice: Advice = "omit";
-              if (isAlias(value)) {
-                advice = "hand-edit";
-              } else if (mappingAlias !== undefined) {
-                advice = "detach";
-              } else if (
-                isAlias(key) ||
-                scalarIsShared ||
-                outsideConsumer ||
-                matching.length !== callers.length
-              ) {
-                advice = "hand-edit";
-              }
-              for (const node of nodes) {
-                if (
-                  isNode(node) &&
-                  !isAlias(node) &&
-                  node.anchor !== undefined
-                ) {
-                  const uses = aliases.get(node);
-                  if (
-                    uses ||
-                    (advice === "omit" &&
-                      (node === inputKey || node === inputValue))
-                  ) {
-                    const definitionOffset =
-                      (node.srcToken && anchorOffsets.get(node.srcToken)) ??
-                      node.range?.[0];
-                    if (definitionOffset !== undefined) {
-                      anchors.push({
-                        name: node.anchor,
-                        definition: location(file, lines, definitionOffset),
-                        uses: (uses ?? []).flatMap((alias) =>
-                          alias.range
-                            ? [location(file, lines, alias.range[0])]
-                            : []
-                        )
-                      });
-                    }
-                  }
-                }
-              }
-              report({
-                ...location(file, lines, offset),
-                input: name,
-                reference,
-                advice,
-                actions,
-                anchors
-              });
-            }
+      for (const caller of matching) {
+        const entry = inputFinding(
+          mapping,
+          { key, value, resolvedKey, resolvedValue, name },
+          caller,
+          matching.length === consumers.length
+        );
+        if (entry !== undefined) {
+          yield entry;
+        }
+      }
+    }
+  }
+};
+
+const contextualDefaults =
+  function* contextualDefaults(): Generator<ContextualDefault> {
+    for (const [reference, { inputs }] of Object.entries<ApprovedAction>(
+      metadata
+    )) {
+      for (const [input, value] of Object.entries(inputs)) {
+        if (value !== null && typeof value === "object" && "context" in value) {
+          yield {
+            kind: "context-dependent",
+            reference,
+            input,
+            condition: value.context
+          };
+        }
+      }
+    }
+  };
+
+export const inspectWorkflows = function* inspectWorkflows(
+  directory: string,
+  mode: "find" | "list" = "find"
+): Generator<Inspection> {
+  const repository = realpathSync(directory);
+  if (mode === "list") {
+    yield* contextualDefaults();
+  }
+  const workflows = readWorkflows(repository);
+  const project = { repository, workflows };
+  for (const [file, { document, lines, tokens }] of workflows) {
+    const workflow = { document, file, lines };
+    const jobsEntry = fieldPair(document, document.contents, "jobs");
+    const jobs = resolve(document, jobsEntry?.value);
+    if (isMap(jobs)) {
+      const anchors = {
+        aliases: indexAliases(document),
+        offsets: indexAnchorOffsets(tokens)
+      };
+      const consumers = new Map<YAMLMap, Invocation[]>();
+      for (const call of calls(document, jobs, jobsEntry)) {
+        const defaults = lookupDefaults(project, call);
+        if (mode === "list") {
+          const entry = review(workflow, call, defaults);
+          if (entry !== undefined) {
+            yield entry;
+          }
+        } else if (isMap(call.inputs) && call.inputs.items.length !== 0) {
+          const caller = bindDefaults(call, defaults);
+          const existing = consumers.get(call.inputs);
+          if (existing) {
+            existing.push(caller);
+          } else {
+            consumers.set(call.inputs, [caller]);
           }
         }
       }
+      for (const [inputs, callers] of consumers) {
+        yield* inspectMapping(workflow, anchors, inputs, callers);
+      }
+    }
+  }
+};
+
+if (import.meta.main) {
+  const { values: options } = parseArgs({
+    options: {
+      json: { type: "boolean" },
+      list: { type: "boolean" },
+      repository: { type: "string" }
+    }
+  });
+  for (const entry of inspectWorkflows(
+    options.repository ?? ".",
+    options.list === true ? "list" : "find"
+  )) {
+    if ("kind" in entry) {
+      process.stdout.write(`${JSON.stringify(entry)}\n`);
+    } else {
+      report(entry, options.json === true);
     }
   }
 }
