@@ -3,54 +3,58 @@ package metadata_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/ririnto/static-builds/internal/metadata"
 )
 
+func loadTestMetadata(t *testing.T, input string) (*metadata.Metadata, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "metadata.json")
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return metadata.Load(path)
+}
+
+func wantMetadataResult[T any](t *testing.T, label string, got, want T, err error) {
+	t.Helper()
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s = %#v, error = %v; want %#v", label, got, err, want)
+	}
+}
+
 func TestLoadPreservesOrderedQueries(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "metadata.json")
-	if err := os.WriteFile(path, []byte(`{"zeta":{"tag_prefix":"zeta","version_env_var":"VERSION","env":{"VERSION":"first","OTHER":"other","VERSION":"later"},"release_files":["sbin/zeta","conf","sbin/zeta"],"downloads":[{"url":"https://example.invalid/{VERSION}/{OTHER}/{VERSION}","name":"{VERSION}.tar.gz"},{"url":"https://example.invalid/second","name":"second.tar.gz"}]},"alpha":{"env":{"VERSION":"alpha"}},"zeta":{"env":{"VERSION":"duplicate target"}}}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	data, err := metadata.Load(path)
+	data, err := loadTestMetadata(t, `{"zeta":{"tag_prefix":"zeta","version_env_var":"VERSION","env":{"VERSION":"first","OTHER":"other","VERSION":"later"},"release_files":["sbin/zeta","conf","sbin/zeta"],"downloads":[{"url":"https://example.invalid/{VERSION}/{OTHER}/{VERSION}","name":"{VERSION}.tar.gz"},{"url":"https://example.invalid/second","name":"second.tar.gz"}]},"alpha":{"env":{"VERSION":"alpha"}},"zeta":{"env":{"VERSION":"duplicate target"}}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(data.Targets) != 3 || data.Targets[0].Name != "zeta" || data.Targets[1].Name != "alpha" || data.Targets[2].Name != "zeta" {
-		t.Fatalf("target order = %#v", data.Targets)
+	var names []string
+	for _, target := range data.Targets {
+		names = append(names, target.Name)
 	}
+	wantMetadataResult(t, "target order", names, []string{"zeta", "alpha", "zeta"}, nil)
 	target, err := data.Target("zeta")
-	if err != nil || target != &data.Targets[0] {
-		t.Fatalf("target = %p, error = %v; want first stored target %p", target, err, &data.Targets[0])
+	if err != nil || target == nil {
+		t.Fatalf("first zeta target = %#v, error = %v", target, err)
 	}
 	entries, err := target.Environment()
-	if err != nil || !slices.Equal(entries, []metadata.Entry{{Key: "VERSION", Value: "first"}, {Key: "OTHER", Value: "other"}, {Key: "VERSION", Value: "later"}}) {
-		t.Fatalf("environment = %#v, error = %v", entries, err)
-	}
+	wantMetadataResult(t, "environment", entries, []metadata.Entry{{Key: "VERSION", Value: "first"}, {Key: "OTHER", Value: "other"}, {Key: "VERSION", Value: "later"}}, err)
 	version, err := target.OfficialVersion()
-	if err != nil || version != "first" {
-		t.Fatalf("version = %q, error = %v; want first", version, err)
-	}
+	wantMetadataResult(t, "version", version, "first", err)
 	files, err := target.Files()
-	if err != nil || !slices.Equal(files, []string{"sbin/zeta", "conf", "sbin/zeta"}) {
-		t.Fatalf("release files = %#v, error = %v", files, err)
-	}
+	wantMetadataResult(t, "release files", files, []string{"sbin/zeta", "conf", "sbin/zeta"}, err)
 	downloads, err := target.RenderDownloads()
-	if err != nil || !slices.Equal(downloads, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}) {
-		t.Fatalf("downloads = %#v, error = %v", downloads, err)
-	}
+	wantMetadataResult(t, "downloads", downloads, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}, err)
 	target, err = data.Target("alpha")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || target == nil {
+		t.Fatalf("alpha target = %#v, error = %v", target, err)
 	}
 	downloads, err = target.RenderDownloads()
-	if err != nil || len(downloads) != 0 {
-		t.Fatalf("downloads = %#v, error = %v; want no downloads", downloads, err)
-	}
+	wantMetadataResult(t, "alpha download count", len(downloads), 0, err)
 }
 
 func TestTargetFromTag(t *testing.T) {
@@ -58,12 +62,12 @@ func TestTargetFromTag(t *testing.T) {
 	base := metadata.Target{Name: "base", TagPrefix: "nginx", VersionEnvVar: "VERSION", Env: []metadata.Entry{{Key: "VERSION", Value: "1.0.0"}}}
 	healthcheck := metadata.Target{Name: "healthcheck", TagPrefix: "nginx-upstream-healthcheck", VersionEnvVar: "VERSION", Env: []metadata.Entry{{Key: "VERSION", Value: "1.0.0"}}}
 	prerelease := metadata.Target{Name: "prerelease", TagPrefix: "nginx", VersionEnvVar: "VERSION", Env: []metadata.Entry{{Key: "VERSION", Value: "1.0.0-rc1"}}}
-	for test := range slices.Values([]struct {
-		name    string
-		targets []metadata.Target
-		tag     string
-		index   int
-		wantErr string
+	duplicate := base
+	duplicate.Env = []metadata.Entry{base.Env[0], {Key: "DUPLICATE", Value: "second"}}
+	for _, test := range []struct {
+		name, tag, wantErr string
+		targets            []metadata.Target
+		index              int
 	}{
 		{name: "longest prefix", targets: []metadata.Target{base, healthcheck}, tag: "nginx-upstream-healthcheck-1.0.0-1", index: 1},
 		{name: "later shorter prefix", targets: []metadata.Target{healthcheck, base}, tag: "nginx-upstream-healthcheck-1.0.0-1", index: 0},
@@ -75,10 +79,10 @@ func TestTargetFromTag(t *testing.T) {
 		{name: "empty suffix", targets: []metadata.Target{base}, tag: "nginx-1.0.0-", wantErr: "invalid release tag"},
 		{name: "version mismatch", targets: []metadata.Target{base}, tag: "nginx-2.0.0-1", wantErr: "expected 'nginx-1.0.0-<suffix>'"},
 		{name: "ambiguous prefix", targets: []metadata.Target{{Name: "one", TagPrefix: "nginx"}, {Name: "two", TagPrefix: "nginx"}}, tag: "nginx-1.0.0-1", wantErr: "ambiguous tag"},
-		{name: "duplicate target name", targets: []metadata.Target{base, base}, tag: "nginx-1.0.0-1", index: 0},
+		{name: "duplicate target name", targets: []metadata.Target{base, duplicate}, tag: "nginx-1.0.0-1", index: 0},
 		{name: "unknown tag", targets: []metadata.Target{{Name: "one", TagPrefix: "nginx"}}, tag: "other-1.0.0-1", wantErr: "unknown tag"},
 		{name: "empty targets", tag: "nginx-1.0.0-1", wantErr: "unknown tag"},
-	}) {
+	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			data := metadata.Metadata{Targets: test.targets}
@@ -87,16 +91,16 @@ func TestTargetFromTag(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), test.wantErr) || target != nil {
 					t.Fatalf("target = %#v, error = %v; want %s", target, err, test.wantErr)
 				}
-			} else if err != nil || target != &data.Targets[test.index] {
-				t.Fatalf("target = %p, error = %v; want stored target %p", target, err, &data.Targets[test.index])
+				return
 			}
+			wantMetadataResult(t, "target", target, &test.targets[test.index], err)
 		})
 	}
 }
 
 func TestLoadRejectsInvalidMetadata(t *testing.T) {
 	t.Parallel()
-	for test := range slices.Values([]struct {
+	for _, test := range []struct {
 		name, input, wantErr string
 	}{
 		{"empty document", `{}`, "non-empty object"},
@@ -107,14 +111,10 @@ func TestLoadRejectsInvalidMetadata(t *testing.T) {
 		{"invalid second download", `{"target":{"downloads":[{"url":"https://example.invalid","name":"source"},false]}}`, "invalid download entry #2"},
 		{"trailing content", `{"target":{}} {}`, "unexpected trailing content"},
 		{"unicode in ignored field", `{"target":{"ignored":"\u0061"}}`, "unsupported unicode escape"},
-	}) {
+	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			path := filepath.Join(t.TempDir(), "metadata.json")
-			if err := os.WriteFile(path, []byte(test.input), 0600); err != nil {
-				t.Fatal(err)
-			}
-			data, err := metadata.Load(path)
+			data, err := loadTestMetadata(t, test.input)
 			if err == nil || !strings.Contains(err.Error(), test.wantErr) || data != nil {
 				t.Fatalf("metadata = %#v, error = %v; want %s", data, err, test.wantErr)
 			}
@@ -124,16 +124,16 @@ func TestLoadRejectsInvalidMetadata(t *testing.T) {
 
 func TestDownloadPlaceholderErrors(t *testing.T) {
 	t.Parallel()
-	for test := range slices.Values([]struct {
-		name      string
-		downloads []metadata.Download
-		wantErr   string
+	first := metadata.Download{URL: "{VERSION}", Name: "first"}
+	for _, test := range []struct {
+		name, wantErr string
+		downloads     []metadata.Download
 	}{
 		{name: "unknown URL placeholder", downloads: []metadata.Download{{URL: "{MISSING}", Name: "source"}}, wantErr: "downloads[1].url"},
-		{name: "unknown second name placeholder", downloads: []metadata.Download{{URL: "{VERSION}", Name: "first"}, {URL: "{VERSION}", Name: "{MISSING}"}}, wantErr: "downloads[2].name"},
+		{name: "unknown second name placeholder", downloads: []metadata.Download{first, {URL: "{VERSION}", Name: "{MISSING}"}}, wantErr: "downloads[2].name"},
 		{name: "empty URL", downloads: []metadata.Download{{Name: "source"}}, wantErr: "downloads[1].url is empty"},
-		{name: "empty rendered name", downloads: []metadata.Download{{URL: "{VERSION}", Name: "first"}, {URL: "{VERSION}", Name: "{EMPTY}"}}, wantErr: "downloads[2].name is empty"},
-	}) {
+		{name: "empty rendered name", downloads: []metadata.Download{first, {URL: "{VERSION}", Name: "{EMPTY}"}}, wantErr: "downloads[2].name is empty"},
+	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}, {Key: "EMPTY", Value: ""}}, Downloads: test.downloads}
@@ -157,7 +157,5 @@ func TestEmptyFirstEnvironmentValue(t *testing.T) {
 		t.Fatalf("version = %q, error = %v; want missing official version value", version, err)
 	}
 	downloads, err := target.RenderDownloads()
-	if err != nil || !slices.Equal(downloads, []metadata.Download{{URL: "https://example.invalid/", Name: ".tar.gz"}}) {
-		t.Fatalf("downloads = %#v, error = %v; want empty placeholder substitution", downloads, err)
-	}
+	wantMetadataResult(t, "empty placeholder substitution", downloads, []metadata.Download{{URL: "https://example.invalid/", Name: ".tar.gz"}}, err)
 }

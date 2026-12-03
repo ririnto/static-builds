@@ -1,78 +1,75 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"testing"
 )
 
 func TestManifestQueries(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "metadata.json")
-	if err := os.WriteFile(path, []byte(`{"healthcheck":{"tag_prefix":"nginx-healthcheck","version_env_var":"NGINX_VERSION","env":{"NGINX_VERSION":"1.30.6"},"release_files":["sbin/nginx","conf"],"downloads":[{"url":"https://example.invalid/nginx-{NGINX_VERSION}.tar.gz","name":"nginx-{NGINX_VERSION}.tar.gz"}]}}`), 0600); err != nil {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, "metadata.json")
+	if err := os.WriteFile(manifest, []byte(`{"healthcheck":{"tag_prefix":"nginx-healthcheck","version_env_var":"NGINX_VERSION","env":{"NGINX_VERSION":"1.30.6","SECOND":"ordered"},"release_files":["sbin/nginx","conf"],"downloads":[{"url":"https://example.invalid/nginx-{NGINX_VERSION}.tar.gz","name":"nginx-{NGINX_VERSION}.tar.gz"}]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("METADATA_PATH_OVERRIDE", path)
-	binary := filepath.Join(t.TempDir(), "metadata.exe")
+	binary := filepath.Join(dir, "metadata.exe")
 	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build metadata: %v\n%s", err, output)
 	}
-	for test := range slices.Values([]struct{ query, argument, want string }{
-		{"get-env", "healthcheck", "NGINX_VERSION=1.30.6\n"},
+	readOnly, err := os.Open(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := readOnly.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	command := func(t *testing.T, path string, args ...string) *exec.Cmd {
+		cmd := exec.CommandContext(t.Context(), binary, args...)
+		cmd.Env = append(cmd.Environ(), "METADATA_PATH_OVERRIDE="+path)
+		return cmd
+	}
+
+	for _, test := range []struct{ query, argument, want string }{
+		{"get-env", "healthcheck", "NGINX_VERSION=1.30.6\nSECOND=ordered\n"},
 		{"get-official-version", "healthcheck", "1.30.6\n"},
 		{"get-tag-prefix", "healthcheck", "nginx-healthcheck\n"},
 		{"get-target-from-tag", "nginx-healthcheck-1.30.6-0.2.7-1", "healthcheck\n"},
 		{"get-release-files", "healthcheck", "sbin/nginx\nconf\n"},
 		{"get-downloads", "healthcheck", "https://example.invalid/nginx-1.30.6.tar.gz\tnginx-1.30.6.tar.gz\n"},
-	}) {
+	} {
 		t.Run(test.query, func(t *testing.T) {
-			output := filepath.Join(t.TempDir(), "stdout")
-			writable, err := os.Create(output)
-			if err != nil {
-				t.Fatal(err)
+			output, err := command(t, manifest, test.query, test.argument).Output()
+			if err != nil || string(output) != test.want {
+				t.Fatalf("stdout = %q, error = %v; want %q", output, err, test.want)
 			}
-			command := exec.CommandContext(t.Context(), binary, test.query, test.argument)
-			command.Stdout = writable
-			command.Stderr = os.Stderr
-			err = command.Run()
-			if closeErr := writable.Close(); closeErr != nil {
-				t.Fatal(closeErr)
-			}
-			if err != nil {
-				t.Fatalf("writable stdout: %v", err)
-			}
-			data, err := os.ReadFile(output)
-			if err != nil || string(data) != test.want {
-				t.Fatalf("output = %q, error = %v; want %q", data, err, test.want)
-			}
-
-			readOnly, err := os.Open(output)
-			if err != nil {
-				t.Fatal(err)
-			}
-			command = exec.CommandContext(t.Context(), binary, test.query, test.argument)
-			command.Stdout = readOnly
-			command.Stderr = os.Stderr
-			err = command.Run()
-			if closeErr := readOnly.Close(); closeErr != nil {
-				t.Fatal(closeErr)
-			}
-			if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() <= 0 {
-				t.Fatalf("read-only stdout: got %v, want nonzero exit status", err)
-			}
+			denied := command(t, manifest, test.query, test.argument)
+			denied.Stdout = readOnly
+			requireMetadataExit(t, denied.Run())
 		})
 	}
-	if err := run([]string{"get-env", "unknown"}); err == nil {
-		t.Fatal("accepted an unknown target")
-	}
+	t.Run("unknown target", func(t *testing.T) {
+		output, err := command(t, manifest, "get-env", "unknown").CombinedOutput()
+		requireMetadataExit(t, err)
+		if !bytes.Contains(output, []byte("unknown target 'unknown'")) {
+			t.Fatalf("missing unknown-target diagnostic: %s", output)
+		}
+	})
+	t.Run("help without metadata", func(t *testing.T) {
+		output, err := command(t, filepath.Join(dir, "absent.json"), "--help").Output()
+		if err != nil || !bytes.HasPrefix(output, []byte("Usage: metadata ")) {
+			t.Fatalf("help output = %q, error = %v; want metadata usage", output, err)
+		}
+	})
 }
 
-func TestMetadataHelpWithoutMetadata(t *testing.T) {
-	command := exec.Command("go", "run", ".", "--help")
-	command.Env = append(os.Environ(), "METADATA_PATH_OVERRIDE="+filepath.Join(t.TempDir(), "absent.json"))
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("help failed: %v\n%s", err, output)
+func requireMetadataExit(t *testing.T, err error) {
+	t.Helper()
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() != 1 {
+		t.Fatalf("metadata command = %v, want exit status 1", err)
 	}
 }
