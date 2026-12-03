@@ -24,7 +24,6 @@ const cli = (repository: string, status: number, ...options: string[]) => {
     "pnpm",
     [
       "--silent",
-      "run",
       "check:workflow-input-defaults",
       "--repository",
       repository,
@@ -302,88 +301,60 @@ const aliasCases = () => {
   const sequenceInputs = [params, steps, step, shared, key, value];
   const nestedCredentials = [nested, credentialsKey, enabled];
   const credential = "persist-credentials";
-  const rows = [
-    [7, 16, "clean", checkout, "hand-edit", sequenceInputs, checkoutAndGo],
-    [10, 11, "cache", setupGo, "omit", [steps, equal, unused], goAndTrivy],
-    [13, 9, "clean", checkout, "detach", stepInputs, checkoutAndGo],
-    [
-      17,
-      11,
+  const finding = (
+    [line, column]: [number, number],
+    input: string,
+    advice: string,
+    anchors: ReturnType<typeof anchor>[],
+    actions = checkoutOnly,
+    reference = checkout
+  ) => ({
+    code,
+    file,
+    line,
+    column,
+    input,
+    reference,
+    advice,
+    actions,
+    anchors
+  });
+  const edit = "hand-edit";
+  const detach = "detach";
+  const expected = [
+    finding([7, 16], "clean", edit, sequenceInputs, checkoutAndGo),
+    finding(
+      [10, 11],
+      "cache",
+      "omit",
+      [steps, equal, unused],
+      goAndTrivy,
+      setupGo
+    ),
+    finding([13, 9], "clean", detach, stepInputs, checkoutAndGo),
+    finding(
+      [17, 11],
       "clean",
-      checkout,
-      "detach",
+      detach,
       [params, shared, key, value],
       checkoutAndGo
-    ],
-    [23, 13, "clean", checkout, "hand-edit", [key, value], checkoutOnly],
-    [26, 18, "clean", checkout, "hand-edit", [value], checkoutOnly],
-    [28, 15, "cache", trivy, "detach", [equal], goAndTrivy],
-    [30, 12, "clean", checkout, "detach", sequenceInputs, checkoutAndGo],
-    [30, 12, "cache", setupGo, "detach", [steps, equal], goAndTrivy],
-    [
-      35,
-      28,
-      credential,
-      checkout,
-      "hand-edit",
-      [credentialsKey, enabled],
-      checkoutOnly
-    ],
-    [38, 18, "clean", checkout, "hand-edit", [nested, enabled], checkoutOnly],
-    [
-      40,
-      13,
-      credential,
-      checkout,
-      "hand-edit",
-      nestedCredentials,
-      checkoutOnly
-    ],
-    [42, 15, "clean", checkout, "hand-edit", [nested, enabled], checkoutOnly],
-    [
-      42,
-      15,
-      credential,
-      checkout,
-      "hand-edit",
-      nestedCredentials,
-      checkoutOnly
-    ],
-    [
-      47,
-      13,
-      credential,
-      checkout,
-      "hand-edit",
-      [keyInputs, credentialsKey],
-      checkoutOnly
-    ],
-    [
-      50,
-      15,
-      credential,
-      checkout,
-      "detach",
-      [keyInputs, credentialsKey],
-      checkoutOnly
-    ],
-    [55, 11, "clean", checkout, "hand-edit", [outside], checkoutOnly],
-    [57, 15, "clean", checkout, "detach", [outside], checkoutOnly],
-    [63, 11, "clean", checkout, "hand-edit", [unequal], checkoutAndGo]
-  ] as const;
-  const expected = rows.map(
-    ([line, column, input, reference, advice, anchors, actions]) => ({
-      code,
-      file,
-      line,
-      column,
-      input,
-      reference,
-      advice,
-      actions,
-      anchors
-    })
-  );
+    ),
+    finding([23, 13], "clean", edit, [key, value]),
+    finding([26, 18], "clean", edit, [value]),
+    finding([28, 15], "cache", detach, [equal], goAndTrivy, trivy),
+    finding([30, 12], "clean", detach, sequenceInputs, checkoutAndGo),
+    finding([30, 12], "cache", detach, [steps, equal], goAndTrivy, setupGo),
+    finding([35, 28], credential, edit, [credentialsKey, enabled]),
+    finding([38, 18], "clean", edit, [nested, enabled]),
+    finding([40, 13], credential, edit, nestedCredentials),
+    finding([42, 15], "clean", edit, [nested, enabled]),
+    finding([42, 15], credential, edit, nestedCredentials),
+    finding([47, 13], credential, edit, [keyInputs, credentialsKey]),
+    finding([50, 15], credential, detach, [keyInputs, credentialsKey]),
+    finding([55, 11], "clean", edit, [outside]),
+    finding([57, 15], "clean", detach, [outside]),
+    finding([63, 11], "clean", edit, [unequal], checkoutAndGo)
+  ];
   return { file, files, expected };
 };
 
@@ -410,20 +381,19 @@ const reviewFiles = {
   "dual/action.yml": manifest,
   "dual/action.yaml": manifest
 };
+const externalMetadataMissing =
+  "No approved metadata for this external reference";
+const workspaceCheckout = "Earlier checkout can change workspace contents";
+const workspaceScript = "Earlier script can change workspace contents";
 const unavailableRows = [
-  [
-    2,
-    29,
-    "example/action@v1",
-    "No approved metadata for this external reference"
-  ],
+  [2, 29, "example/action@v1", externalMetadataMissing],
   [3, 31, "./unreadable", "Local input metadata is unavailable"]
 ] as const;
 const localRows = [
-  [2, 93, "./local", "Earlier checkout can change workspace contents"],
-  [3, 73, "./local", "Earlier checkout can change workspace contents"],
-  [4, 71, "./local", "Earlier script can change workspace contents"],
-  [5, 51, "./local", "Earlier script can change workspace contents"],
+  [2, 93, "./local", workspaceCheckout],
+  [3, 73, "./local", workspaceCheckout],
+  [4, 71, "./local", workspaceScript],
+  [5, 51, "./local", workspaceScript],
   [6, 25, "./dual", "Directory has both action.yml and action.yaml"]
 ] as const;
 
@@ -484,7 +454,8 @@ const continuationCases = () => {
       "jobs:\n  check:\n    steps:\n      - uses: actions/setup-go@v7\n        with:\n          cache: true\n"
   };
   const reference = "actions/setup-go@v7";
-  const row = {
+  const expected = {
+    code,
     file,
     line: 6,
     column: 11,
@@ -494,7 +465,7 @@ const continuationCases = () => {
     actions: [reference],
     anchors: []
   };
-  return { file, files, expected: { code, ...row } };
+  return { file, files, expected };
 };
 
 await test("R35 reports literal, alias, and sorted continuation findings with CLI streams", (t) => {

@@ -43,11 +43,12 @@ func TestManifestQueries(t *testing.T) {
 		{"get-downloads", "healthcheck", "https://example.invalid/nginx-1.30.6.tar.gz\tnginx-1.30.6.tar.gz\n"},
 	} {
 		t.Run(test.query, func(t *testing.T) {
-			output, err := command(t, manifest, test.query, test.argument).Output()
+			args := []string{test.query, test.argument}
+			output, err := command(t, manifest, args...).Output()
 			if err != nil || string(output) != test.want {
 				t.Fatalf("stdout = %q, error = %v; want %q", output, err, test.want)
 			}
-			denied := command(t, manifest, test.query, test.argument)
+			denied := command(t, manifest, args...)
 			denied.Stdout = readOnly
 			requireMetadataExit(t, denied.Run())
 		})
