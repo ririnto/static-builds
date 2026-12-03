@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/pem"
 	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -84,17 +84,11 @@ func (f downloadFixture) write(path, data string, mode os.FileMode) {
 	mustDownload(f.t, os.WriteFile(path, []byte(data), mode))
 }
 
-func (f downloadFixture) read(path string) string {
-	f.t.Helper()
-	data, err := os.ReadFile(filepath.Join(f.root, path))
-	mustDownload(f.t, err)
-	return string(data)
-}
-
 func (f downloadFixture) contents(path, want string) {
 	f.t.Helper()
-	got := f.read(path)
-	requireDownload(f.t, got == want, "%s = %q, want %q", path, got, want)
+	got, err := os.ReadFile(filepath.Join(f.root, path))
+	mustDownload(f.t, err)
+	requireDownload(f.t, string(got) == want, "%s = %q, want %q", path, got, want)
 }
 
 func (f downloadFixture) absent(path string) {
@@ -109,6 +103,12 @@ func (f downloadFixture) archive(want string) {
 	partials, err := filepath.Glob(filepath.Join(f.root, filepath.Dir(testArchive), "*.tmp.*"))
 	requireDownload(f.t, err == nil && len(partials) == 0, "incomplete downloads: %v, %v", partials, err)
 	f.absent(".tmp")
+}
+
+func (f downloadFixture) published(want, requests string) {
+	f.t.Helper()
+	f.archive(want)
+	f.contents("requests", requests)
 }
 
 func (f downloadFixture) metadata(url string) {
@@ -126,40 +126,62 @@ func newDownloadFixture(t *testing.T, url string) downloadFixture {
 
 type downloadProcess struct {
 	*exec.Cmd
-	output func() string
+	log string
 }
 
-func (f downloadFixture) command(extra ...string) *downloadProcess {
+func (f downloadFixture) command(target []string, env ...string) *downloadProcess {
 	f.t.Helper()
 	executable, err := os.Executable()
 	mustDownload(f.t, err)
 	ctx, cancel := context.WithTimeout(f.t.Context(), 15*time.Second)
 	f.t.Cleanup(cancel)
-	cmd := exec.CommandContext(ctx, executable, "-test.run=^TestDownloadProcess$")
+	args := append([]string{"-test.run=^TestDownloadProcess$", "--"}, target...)
+	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir, cmd.SysProcAttr = f.root, &syscall.SysProcAttr{Setpgid: true}
 	cmd.Env = append(os.Environ(), "DOWNLOAD_TEST_PROCESS=1", "METADATA_PATH_OVERRIDE="+filepath.Join(f.root, "metadata.json"), "PATH="+f.root, "DOWNLOAD_RETRIES=1")
-	cmd.Env = append(cmd.Env, extra...)
-	output := new(bytes.Buffer)
-	cmd.Stdout, cmd.Stderr = output, output
-	return &downloadProcess{Cmd: cmd, output: output.String}
+	cmd.Env = append(cmd.Env, env...)
+	return &downloadProcess{Cmd: cmd}
 }
 
-func (f downloadFixture) exit(p *downloadProcess, err error, fails bool, diagnostics ...string) {
+func (f downloadFixture) result(output []byte, err error, fails bool, diagnostics ...string) {
 	f.t.Helper()
-	if (err != nil) == fails && len(diagnostics) == 0 {
-		return
-	}
-	output := p.output()
 	requireDownload(f.t, (err != nil) == fails, "download exit: %v (want failure %t)\n%s", err, fails, output)
 	for _, text := range diagnostics {
-		requireDownload(f.t, strings.Contains(output, text), "missing %q in download output:\n%s", text, output)
+		requireDownload(f.t, bytes.Contains(output, []byte(text)), "missing %q in download output:\n%s", text, output)
 	}
 }
 
-func (f downloadFixture) run(fails bool, extra ...string) {
+func (f downloadFixture) execute(p *downloadProcess, fails bool, diagnostics ...string) {
 	f.t.Helper()
-	p := f.command(extra...)
-	f.exit(p, p.Run(), fails)
+	output, err := p.CombinedOutput()
+	f.result(output, err, fails, diagnostics...)
+}
+
+func (f downloadFixture) run(fails bool, env ...string) {
+	f.t.Helper()
+	f.execute(f.command([]string{"fixture"}, env...), fails)
+}
+
+func (f downloadFixture) wait(p *downloadProcess, signal syscall.Signal) {
+	f.t.Helper()
+	if signal != 0 {
+		mustDownload(f.t, p.Process.Signal(signal))
+	}
+	err := p.Wait()
+	state := p.ProcessState
+	switch {
+	case signal == 0 && err == nil:
+		return
+	case signal == syscall.SIGTERM && state.ExitCode() == 1:
+		return
+	case signal == syscall.SIGKILL && state != nil:
+		if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signal() == signal {
+			return
+		}
+	}
+	output, readErr := os.ReadFile(p.log)
+	mustDownload(f.t, readErr)
+	f.t.Fatalf("download exit after signal %v: %v (%v)\n%s", signal, err, state, output)
 }
 
 func (f downloadFixture) close(file *os.File) {
@@ -171,11 +193,10 @@ func (f downloadFixture) close(file *os.File) {
 
 func (f downloadFixture) start(p *downloadProcess, description string, ready func() bool) {
 	f.t.Helper()
-	// A file lets Wait reap the parent even if a transport still holds the descriptor.
+	// The parent must be reapable even while an orphaned transport still writes.
 	log, err := os.CreateTemp(f.root, "download-log-*")
 	mustDownload(f.t, err)
-	name := filepath.Base(log.Name())
-	p.output = func() string { return f.read(name) }
+	p.log = log.Name()
 	p.Stdout, p.Stderr = log, log
 	f.t.Cleanup(func() { f.close(log) })
 	mustDownload(f.t, p.Start())
@@ -187,6 +208,11 @@ func (f downloadFixture) start(p *downloadProcess, description string, ready fun
 			_ = p.Wait()
 		}
 	})
+	f.await(description, ready)
+}
+
+func (f downloadFixture) await(description string, ready func() bool) {
+	f.t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if ready() {
 			return
@@ -197,7 +223,7 @@ func (f downloadFixture) start(p *downloadProcess, description string, ready fun
 
 func (f downloadFixture) hold() *downloadProcess {
 	f.t.Helper()
-	p := f.command("DOWNLOAD_TEST_HOLD=1")
+	p := f.command([]string{"fixture"}, "DOWNLOAD_TEST_HOLD=1")
 	f.start(p, "transport to start", func() bool {
 		_, err := os.Stat(filepath.Join(f.root, "started"))
 		return err == nil
@@ -210,12 +236,14 @@ func (f downloadFixture) contend(p *downloadProcess) {
 	partials, err := filepath.Glob(filepath.Join(f.root, filepath.Dir(testArchive), "*.tmp.*"))
 	requireDownload(f.t, err == nil && len(partials) == 1, "expected one active partial: %v, %v", partials, err)
 	original, err := os.Stat(partials[0])
-	requireDownload(f.t, err == nil, "stat active partial: %v", err)
+	mustDownload(f.t, err)
 	lock, err := os.OpenFile(filepath.Join(f.root, testArchive+".lock"), os.O_RDWR, 0)
-	requireDownload(f.t, err == nil, "open archive lock: %v", err)
+	mustDownload(f.t, err)
 	defer f.close(lock)
 	f.start(p, "replacement to reach download", func() bool {
-		return strings.Contains(p.output(), "Downloading ")
+		output, err := os.ReadFile(p.log)
+		mustDownload(f.t, err)
+		return bytes.Contains(output, []byte("Downloading "))
 	})
 	// Observe at least one full production lock-poll interval.
 	for deadline := time.Now().Add(1100 * time.Millisecond); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -230,7 +258,7 @@ func (f downloadFixture) contend(p *downloadProcess) {
 
 func TestDownloadProcess(t *testing.T) {
 	if os.Getenv("DOWNLOAD_TEST_PROCESS") == "1" {
-		os.Args = []string{"download", setting("DOWNLOAD_TEST_TARGET", "fixture")}
+		os.Args = append([]string{"download"}, flag.Args()...)
 		main()
 		os.Exit(0)
 	}
@@ -241,17 +269,15 @@ func TestTargetDownloadsAreIndependent(t *testing.T) {
 	f.write("metadata.json", `{"fixture":{"env":{"VERSION":"1"},"downloads":[{"url":"https://example.invalid/first.tar.gz","name":"source.tar.gz"}]},"other":{"env":{"VERSION":"1"},"downloads":[{"url":"https://example.invalid/second.tar.gz","name":"source.tar.gz"}]}}`, 0600)
 	f.write(".cache/downloads/source.tar.gz", "legacy archive", 0600)
 	first := f.hold()
-	f.run(false, "DOWNLOAD_TEST_TARGET=other", "DOWNLOAD_TEST_CONTENT=other source")
+	f.execute(f.command([]string{"other"}, "DOWNLOAD_TEST_CONTENT=other source"), false)
 	f.write("proceed", "", 0600)
-	f.exit(first, first.Wait(), false)
-	f.archive(source)
+	f.wait(first, 0)
 	for _, target := range []string{"fixture", "other"} {
-		f.run(false, "DOWNLOAD_TEST_TARGET="+target, "DOWNLOAD_TEST_CONTENT=unexpected replacement")
+		f.execute(f.command([]string{target}, "DOWNLOAD_TEST_CONTENT=unexpected replacement"), false)
 	}
-	f.archive(source)
+	f.published(source, request+request)
 	f.contents(".cache/downloads/other/source.tar.gz", "other source")
 	f.contents(".cache/downloads/source.tar.gz", "legacy archive")
-	f.contents("requests", request+request)
 }
 
 func TestDownloadRerun(t *testing.T) {
@@ -263,32 +289,67 @@ func TestConcurrentDownloads(t *testing.T) {
 	checkRefresh(t, "second source", true)
 }
 
+type downloadTransition struct {
+	url, replacement, archive, requests string
+	concurrent                          bool
+	signal                              syscall.Signal
+}
+
 func checkRefresh(t *testing.T, replacement string, concurrent bool) {
 	t.Helper()
-	for _, tc := range []struct{ name, url, archive, requests string }{
-		{"branch=false", releaseURL, source, request},
-		{"branch=true", branchURL, replacement, request + request},
+	for _, tc := range []downloadTransition{
+		{url: releaseURL, replacement: replacement, archive: source, requests: request, concurrent: concurrent},
+		{url: branchURL, replacement: replacement, archive: replacement, requests: request + request, concurrent: concurrent},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if concurrent {
-				t.Parallel()
-			}
-			f := newDownloadFixture(t, tc.url)
-			change := "DOWNLOAD_TEST_CONTENT=" + replacement
-			if concurrent {
-				first, second := f.hold(), f.command(change)
-				f.contend(second)
-				f.write("proceed", "", 0600)
-				f.exit(first, first.Wait(), false)
-				f.exit(second, second.Wait(), false)
-			} else {
-				f.run(false)
-				f.run(false, change)
-			}
-			f.archive(tc.archive)
-			f.contents("requests", tc.requests)
+		t.Run(fmt.Sprintf("branch=%t", tc.url == branchURL), func(t *testing.T) {
+			checkDownloadTransition(t, tc)
 		})
 	}
+}
+
+func checkDownloadTransition(t *testing.T, tc downloadTransition) {
+	t.Helper()
+	if tc.concurrent || tc.signal != 0 {
+		t.Parallel()
+	}
+	f := newDownloadFixture(t, tc.url)
+	change := "DOWNLOAD_TEST_CONTENT=" + tc.replacement
+	if tc.concurrent || tc.signal == syscall.SIGKILL {
+		first, second := f.hold(), f.command([]string{"fixture"}, change)
+		if tc.signal != 0 {
+			f.wait(first, tc.signal)
+		}
+		f.contend(second)
+		f.write("proceed", "", 0600)
+		if tc.signal == 0 {
+			f.wait(first, 0)
+		}
+		f.wait(second, 0)
+	} else {
+		if tc.signal == syscall.SIGTERM {
+			f.wait(f.hold(), tc.signal)
+			f.awaitReleasedLock()
+		} else {
+			f.run(false)
+		}
+		f.run(false, change)
+	}
+	f.published(tc.archive, tc.requests)
+}
+
+func (f downloadFixture) awaitReleasedLock() {
+	f.t.Helper()
+	lock, err := os.OpenFile(filepath.Join(f.root, testArchive+".lock"), os.O_RDWR, 0)
+	mustDownload(f.t, err)
+	defer f.close(lock)
+	f.await("TERM transport to drop archive lock", func() bool {
+		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return false
+		}
+		mustDownload(f.t, err)
+		return true
+	})
 }
 
 func TestDownloadRejectsEmptySourceFields(t *testing.T) {
@@ -301,42 +362,41 @@ func TestDownloadRejectsEmptySourceFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDownloadFixture(t, releaseURL)
 			f.write("metadata.json", fmt.Sprintf(`{"fixture":{"env":{"EMPTY":""},"downloads":[{"url":%q,"name":"source.tar.gz"},{"url":%q,"name":%q}]}}`, releaseURL, tc.url, tc.archive), 0600)
-			p := f.command()
-			f.exit(p, p.Run(), true, "target 'fixture'", "downloads[2]."+tc.field)
+			p := f.command([]string{"fixture"})
+			f.execute(p, true, "target 'fixture'", "downloads[2]."+tc.field)
 			f.absent("requests")
 			f.absent(testArchive)
 		})
 	}
 }
 
-func TestDownloadRetriesEmptyResponse(t *testing.T) {
-	for _, tc := range []struct{ result, requests string }{{"success", request}, {"empty-first", request + request}} {
+func TestDownloadRetry(t *testing.T) {
+	for _, tc := range []struct {
+		result, url, requests string
+		failedRefresh         bool
+	}{
+		{"success", releaseURL, request, false},
+		{"empty-first", releaseURL, request + request, false},
+		{"failure", branchURL, request + request + request, true},
+		{"empty", branchURL, request + request + request, true},
+	} {
 		t.Run(tc.result, func(t *testing.T) {
-			f := newDownloadFixture(t, releaseURL)
-			f.run(false, "DOWNLOAD_TEST_RESULT="+tc.result, "DOWNLOAD_RETRIES=2", "DOWNLOAD_BASE_DELAY=0")
-			f.contents("requests", tc.requests)
-			f.archive(source)
-		})
-	}
-}
-
-func TestFailedRefreshPreservesSource(t *testing.T) {
-	for _, result := range []string{"failure", "empty"} {
-		t.Run(result, func(t *testing.T) {
-			f := newDownloadFixture(t, branchURL)
-			f.run(false)
-			f.run(true, "DOWNLOAD_TEST_RESULT="+result, "DOWNLOAD_RETRIES=2", "DOWNLOAD_BASE_DELAY=0")
-			f.archive(source)
-			f.contents("requests", request+request+request)
-			f.run(false)
+			f := newDownloadFixture(t, tc.url)
+			if tc.failedRefresh {
+				f.run(false)
+			}
+			f.run(tc.failedRefresh, "DOWNLOAD_TEST_RESULT="+tc.result, "DOWNLOAD_RETRIES=2", "DOWNLOAD_BASE_DELAY=0")
+			f.published(source, tc.requests)
+			if tc.failedRefresh {
+				f.run(false)
+			}
 		})
 	}
 }
 
 func TestDownloadMaxTime(t *testing.T) {
 	for _, transport := range []struct{ name, executable, script string }{
-		{"curl", "curl", fakeCurl},
-		{"wget", "timeout", fakeTimeout},
+		{"curl", "curl", fakeCurl}, {"wget", "timeout", fakeTimeout},
 	} {
 		t.Run(transport.name, func(t *testing.T) {
 			for _, tc := range []struct{ name, input, want string }{
@@ -345,28 +405,21 @@ func TestDownloadMaxTime(t *testing.T) {
 				{"submillisecond", "0.0009", ""}, {"fractional", "0.250", "0.250"}, {"default", "", "300"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
+					const previous = "previous source"
 					f := downloadFixture{t, t.TempDir()}
 					f.metadata(branchURL)
 					f.write(transport.executable, transport.script, 0700)
-					f.write(testArchive, "previous source", 0600)
-					p := f.command()
-					p.Env = slices.DeleteFunc(p.Env, func(entry string) bool {
-						return strings.HasPrefix(entry, "DOWNLOAD_MAX_TIME=")
-					})
-					if tc.input != "" {
-						p.Env = append(p.Env, "DOWNLOAD_MAX_TIME="+tc.input)
-					}
-					err := p.Run()
-					archive := source
+					f.write(testArchive, previous, 0600)
+					p := f.command([]string{"fixture"}, "DOWNLOAD_MAX_TIME="+tc.input)
 					if tc.want == "" {
-						f.exit(p, err, true, "DOWNLOAD_MAX_TIME")
+						f.execute(p, true, "DOWNLOAD_MAX_TIME")
 						f.absent("requests")
-						archive = "previous source"
-					} else {
-						f.exit(p, err, false)
-						f.contents("max-time", tc.want+"\n")
+						f.archive(previous)
+						return
 					}
-					f.archive(archive)
+					f.execute(p, false)
+					f.contents("max-time", tc.want+"\n")
+					f.archive(source)
 				})
 			}
 		})
@@ -377,26 +430,14 @@ func TestInterruptedDownloadCanRerun(t *testing.T) {
 	t.Parallel()
 	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
 		t.Run(signal.String(), func(t *testing.T) {
-			t.Parallel()
-			f := newDownloadFixture(t, branchURL)
-			first := f.hold()
-			mustDownload(t, first.Process.Signal(signal))
-			f.exit(first, first.Wait(), true)
-			if signal == syscall.SIGKILL {
-				second := f.command()
-				f.contend(second)
-				f.write("proceed", "", 0600)
-				f.exit(second, second.Wait(), false)
-			} else {
-				f.run(false)
-			}
-			f.archive(source)
+			checkDownloadTransition(t, downloadTransition{url: branchURL, replacement: source, archive: source, requests: request + request, signal: signal})
 		})
 	}
 }
 
 func TestTargetRequired(t *testing.T) {
-	requireDownload(t, run(context.Background(), nil) != nil, "accepted a missing target")
+	f := downloadFixture{t, t.TempDir()}
+	f.execute(f.command(nil), true, "<target>")
 }
 
 func TestAbandonedPartialCleanup(t *testing.T) {
@@ -409,12 +450,14 @@ func TestAbandonedPartialCleanup(t *testing.T) {
 				mustDownload(t, os.Mkdir(filepath.Join(f.root, partial), 0700))
 				f.write(partial+"/keep", "", 0600)
 				f.run(true)
+				f.contents(partial+"/keep", "")
+				f.contents(testArchive, source)
 				mustDownload(t, os.Remove(filepath.Join(f.root, partial, "keep")))
 			} else {
 				f.write(partial, "incomplete", 0600)
 			}
 			f.run(false)
-			f.archive(source)
+			f.published(source, request)
 		})
 	}
 }
@@ -423,9 +466,9 @@ func TestInsecureRefreshPreservesSource(t *testing.T) {
 	f := newDownloadFixture(t, branchURL)
 	f.run(false)
 	f.metadata(strings.Replace(branchURL, "https://", "http://", 1))
-	p := f.command()
-	f.exit(p, p.Run(), true, "https only")
-	f.archive(source)
+	p := f.command([]string{"fixture"})
+	f.execute(p, true, "https only")
+	f.published(source, request)
 }
 
 func TestDownloadHelpWithoutMetadata(t *testing.T) {
@@ -436,53 +479,63 @@ func TestDownloadHelpWithoutMetadata(t *testing.T) {
 }
 
 type redirectCase struct {
-	name, path string
-	requests   int32
-	fails      bool
+	policy, name, path string
+	requests           int32
+	fails              bool
 }
 
 func TestDownloadRedirectPolicy(t *testing.T) {
+	rows := []redirectCase{
+		{"", "direct HTTPS", "direct", 1, false},
+		{"", "partial content", "partial", 1, true},
+		{"curl", "HTTPS chain", "https", 3, false},
+		{"curl", "HTTP downgrade", "downgrade", 2, true},
+		{"curl", "redirect without Location", "incomplete", 1, true},
+		{"wget", "redirect refused", "https", 1, true},
+		{"wget", "downgrade refused", "downgrade", 1, true},
+		{"unsupported wget", "unsupported policy", "direct", 0, true},
+	}
 	for _, transport := range []string{"curl", "wget"} {
 		t.Run(transport, func(t *testing.T) {
-			executable, err := exec.LookPath(transport)
-			if err != nil {
-				t.Skipf("requires installed %s: %v", transport, err)
-			}
 			path := t.TempDir()
-			mustDownload(t, os.Symlink(executable, filepath.Join(path, transport)))
-			cases := []redirectCase{{"direct HTTPS", "direct", 1, false}, {"HTTPS chain", "https", 3, false}, {"HTTP downgrade", "downgrade", 2, true}, {"redirect without Location", "incomplete", 1, true}, {"partial content", "partial", 1, true}}
-			if transport == "wget" {
-				cases = wgetCases(t, executable, path)
+			executable := linkDownloadTool(t, path, transport)
+			if executable == "" {
+				t.Skipf("requires installed %s", transport)
 			}
-			for _, tc := range cases {
-				t.Run(tc.name, func(t *testing.T) {
-					checkDownloadRedirect(t, transport, path, tc)
-				})
+			policy := transport
+			if transport == "wget" {
+				timeout := linkDownloadTool(t, path, "timeout")
+				gtimeout := linkDownloadTool(t, path, "gtimeout")
+				linkDownloadTool(t, path, "ssl_client")
+				linkDownloadTool(t, path, "openssl")
+				if timeout == "" && gtimeout == "" {
+					t.Skip("wget fallback requires timeout or gtimeout")
+				}
+				help, err := exec.CommandContext(t.Context(), executable, "--help").CombinedOutput()
+				if len(bytes.TrimSpace(help)) == 0 {
+					t.Skipf("cannot read wget's supported options: %v", err)
+				}
+				if !bytes.Contains(help, []byte("--max-redirect")) {
+					policy = "unsupported wget"
+				}
+			}
+			for _, tc := range rows {
+				if tc.policy == policy || (tc.policy == "" && policy != "unsupported wget") {
+					t.Run(tc.name, func(t *testing.T) { checkDownloadRedirect(t, transport, path, tc) })
+				}
 			}
 		})
 	}
 }
 
-func wgetCases(t *testing.T, executable, path string) []redirectCase {
+func linkDownloadTool(t *testing.T, path, tool string) string {
 	t.Helper()
-	for _, helper := range []string{"timeout", "gtimeout", "ssl_client", "openssl"} {
-		if tool, err := exec.LookPath(helper); err == nil {
-			mustDownload(t, os.Symlink(tool, filepath.Join(path, helper)))
-		}
+	bin, err := exec.LookPath(tool)
+	if err != nil {
+		return ""
 	}
-	_, timeoutErr := os.Stat(filepath.Join(path, "timeout"))
-	_, gtimeoutErr := os.Stat(filepath.Join(path, "gtimeout"))
-	if timeoutErr != nil && gtimeoutErr != nil {
-		t.Skip("wget fallback requires timeout or gtimeout")
-	}
-	help, err := exec.CommandContext(t.Context(), executable, "--help").CombinedOutput()
-	if len(bytes.TrimSpace(help)) == 0 {
-		t.Skipf("cannot read wget's supported options: %v", err)
-	}
-	if !bytes.Contains(help, []byte("--max-redirect")) {
-		return []redirectCase{{"unsupported policy", "direct", 0, true}}
-	}
-	return []redirectCase{{"direct HTTPS", "direct", 1, false}, {"redirect refused", "https", 1, true}, {"downgrade refused", "downgrade", 1, true}, {"partial content", "partial", 1, true}}
+	mustDownload(t, os.Symlink(bin, filepath.Join(path, tool)))
+	return bin
 }
 
 func checkDownloadRedirect(t *testing.T, transport, path string, tc redirectCase) {
@@ -494,27 +547,28 @@ func checkDownloadRedirect(t *testing.T, transport, path string, tc redirectCase
 		_, _ = w.Write([]byte("insecure source"))
 	}))
 	t.Cleanup(clear.Close)
+	routes := http.NewServeMux()
+	for _, hop := range []struct{ from, to string }{
+		{branchPath + "https", "/hop/https"}, {branchPath + "downgrade", "/hop/downgrade"},
+		{"/hop/https", "/archive"}, {"/hop/downgrade", clear.URL + "/archive"},
+	} {
+		routes.Handle(hop.from, http.RedirectHandler(hop.to, http.StatusFound))
+	}
+	for _, path := range []string{branchPath + "direct", "/archive"} {
+		routes.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(downloaded)) })
+	}
+	routes.HandleFunc(branchPath+"incomplete", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusFound)
+		_, _ = w.Write([]byte("redirect response"))
+	})
+	routes.HandleFunc(branchPath+"partial", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Range", "bytes 0-6/13")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte("partial"))
+	})
 	secure := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		httpsRequests.Add(1)
-		switch r.URL.Path {
-		case branchPath + "https", branchPath + "downgrade":
-			http.Redirect(w, r, "/hop/"+strings.TrimPrefix(r.URL.Path, branchPath), http.StatusFound)
-		case "/hop/https":
-			http.Redirect(w, r, "/archive", http.StatusFound)
-		case "/hop/downgrade":
-			http.Redirect(w, r, clear.URL+"/archive", http.StatusFound)
-		case branchPath + "direct", "/archive":
-			_, _ = w.Write([]byte(downloaded))
-		case branchPath + "incomplete":
-			w.WriteHeader(http.StatusFound)
-			_, _ = w.Write([]byte("redirect response"))
-		case branchPath + "partial":
-			w.Header().Set("Content-Range", "bytes 0-6/13")
-			w.WriteHeader(http.StatusPartialContent)
-			_, _ = w.Write([]byte("partial"))
-		default:
-			http.NotFound(w, r)
-		}
+		routes.ServeHTTP(w, r)
 	}))
 	secure.Config.ConnState = func(_ net.Conn, state http.ConnState) {
 		if state == http.StateNew {
@@ -530,7 +584,7 @@ func checkDownloadRedirect(t *testing.T, transport, path string, tc redirectCase
 	f.write(".curlrc", "", 0600)
 	f.write("ca.pem", string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: secure.Certificate().Raw})), 0600)
 	f.write("wgetrc", "ca_certificate = "+caPath+"\n", 0600)
-	p := f.command("PATH="+path, "CURL_HOME="+f.root, "CURL_CA_BUNDLE="+caPath, "WGETRC="+filepath.Join(f.root, "wgetrc"), "NO_PROXY=*", "no_proxy=*", "http_proxy=", "https_proxy=", "DOWNLOAD_CONNECT_TIMEOUT=3", "DOWNLOAD_MAX_TIME=5")
+	p := f.command([]string{"fixture"}, "PATH="+path, "CURL_HOME="+f.root, "CURL_CA_BUNDLE="+caPath, "WGETRC="+filepath.Join(f.root, "wgetrc"), "NO_PROXY=*", "no_proxy=*", "http_proxy=", "https_proxy=", "DOWNLOAD_CONNECT_TIMEOUT=3", "DOWNLOAD_MAX_TIME=5")
 	want := downloaded
 	var diagnostics []string
 	if tc.fails {
@@ -539,7 +593,7 @@ func checkDownloadRedirect(t *testing.T, transport, path string, tc redirectCase
 			diagnostics = []string{"--max-redirect=0", "Use curl"}
 		}
 	}
-	f.exit(p, p.Run(), tc.fails, diagnostics...)
+	f.execute(p, tc.fails, diagnostics...)
 	f.archive(want)
 	requireDownload(t, httpsRequests.Load() == tc.requests, "HTTPS requests = %d, want %d", httpsRequests.Load(), tc.requests)
 	requireDownload(t, httpRequests.Load() == 0, "HTTP requests = %d, want 0", httpRequests.Load())
