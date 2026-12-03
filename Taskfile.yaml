@@ -98,6 +98,32 @@ tasks:
     cmds:
       - go tool jsonnetfmt {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}.gitlab/ci/package-pipeline.gitlab-ci.jsonnet
 
+  check-go:
+    desc: Run the contributor Go checks using one Task invocation
+    deps:
+      - task: nilaway
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "./..."'
+          NILAWAY_GOGC: "200"
+      - task: test
+      - task: golangci-lint
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "run" "./..."'
+      - task: tidy
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "-diff"'
+      - task: shfmt
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "-d"'
+      - task: jsonnetfmt
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "--test"'
+
   test:
     desc: Test Go commands
     cmds:
@@ -189,4 +215,6 @@ tasks:
   nilaway:
     desc: Analyze repository Go packages for potential nil dereferences
     cmds:
-      - go tool nilaway {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
+      - |-
+        {{if .NILAWAY_GOGC}}export GOGC=${GOGC:-{{.NILAWAY_GOGC | shellQuote}}}
+        {{end}}go tool nilaway {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
