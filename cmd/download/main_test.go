@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -395,14 +396,16 @@ func TestDownloadRetry(t *testing.T) {
 }
 
 func TestDownloadMaxTime(t *testing.T) {
+	const maxTimeEnv = "DOWNLOAD_MAX_TIME="
 	for _, transport := range []struct{ name, executable, script string }{
 		{"curl", "curl", fakeCurl}, {"wget", "timeout", fakeTimeout},
 	} {
 		t.Run(transport.name, func(t *testing.T) {
-			for _, tc := range []struct{ name, input, want string }{
-				{"zero", "0", ""}, {"decimal zero", "0.0", ""}, {"negative", "-1", ""},
-				{"nonnumeric", "invalid", ""}, {"NaN", "NaN", ""}, {"infinity", "Inf", ""},
-				{"submillisecond", "0.0009", ""}, {"fractional", "0.250", "0.250"}, {"default", "", "300"},
+			for _, tc := range []struct{ name, env, want string }{
+				{"zero", maxTimeEnv + "0", ""}, {"decimal zero", maxTimeEnv + "0.0", ""}, {"negative", maxTimeEnv + "-1", ""},
+				{"nonnumeric", maxTimeEnv + "invalid", ""}, {"NaN", maxTimeEnv + "NaN", ""}, {"infinity", maxTimeEnv + "Inf", ""},
+				{"submillisecond", maxTimeEnv + "0.0009", ""}, {"fractional", maxTimeEnv + "0.250", "0.250"},
+				{"default", maxTimeEnv, "300"}, {"default unset", "", "300"},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					const previous = "previous source"
@@ -410,7 +413,13 @@ func TestDownloadMaxTime(t *testing.T) {
 					f.metadata(branchURL)
 					f.write(transport.executable, transport.script, 0700)
 					f.write(testArchive, previous, 0600)
-					p := f.command([]string{"fixture"}, "DOWNLOAD_MAX_TIME="+tc.input)
+					p := f.command([]string{"fixture"})
+					p.Env = slices.DeleteFunc(p.Env, func(entry string) bool {
+						return strings.HasPrefix(entry, maxTimeEnv)
+					})
+					if tc.env != "" {
+						p.Env = append(p.Env, tc.env)
+					}
 					if tc.want == "" {
 						f.execute(p, true, "DOWNLOAD_MAX_TIME")
 						f.absent("requests")
