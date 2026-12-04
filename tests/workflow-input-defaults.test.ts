@@ -44,7 +44,9 @@ const lines = (text: string) =>
     .filter(Boolean)
     .map((line) => {
       const entry: unknown = JSON.parse(line);
-      assert.ok(entry !== null && typeof entry === "object");
+      assert.ok(
+        entry !== null && typeof entry === "object" && !Array.isArray(entry)
+      );
       return entry;
     });
 
