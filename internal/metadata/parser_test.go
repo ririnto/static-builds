@@ -19,17 +19,14 @@ func loadTestMetadata(t *testing.T, input string) (*metadata.Metadata, error) {
 	return metadata.Load(path)
 }
 
-func wantMetadataResult[T any](t *testing.T, label string, got, want T, err error) {
+func wantMetadata[T any](t *testing.T, label string, got, want T, err error, message string) {
 	t.Helper()
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s = %#v, error = %v; want %#v", label, got, err, want)
+	matches := err == nil
+	if message != "" {
+		matches = err != nil && strings.Contains(err.Error(), message)
 	}
-}
-
-func wantMetadataError[T any](t *testing.T, label string, got, want T, err error, message string) {
-	t.Helper()
-	if err == nil || !strings.Contains(err.Error(), message) || !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s = %#v, error = %v; want %#v and %s", label, got, err, want, message)
+	if !matches || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s = %#v, error = %v; want %#v and error containing %q (empty means no error)", label, got, err, want, message)
 	}
 }
 
@@ -43,25 +40,25 @@ func TestLoadPreservesOrderedQueries(t *testing.T) {
 	for _, target := range data.Targets {
 		names = append(names, target.Name)
 	}
-	wantMetadataResult(t, "target order", names, []string{"zeta", "alpha", "zeta"}, nil)
+	wantMetadata(t, "target order", names, []string{"zeta", "alpha", "zeta"}, nil, "")
 	target, err := data.Target("zeta")
 	if err != nil || target == nil {
 		t.Fatalf("first zeta target = %#v, error = %v", target, err)
 	}
 	entries, err := target.Environment()
-	wantMetadataResult(t, "environment", entries, []metadata.Entry{{Key: "VERSION", Value: "first"}, {Key: "OTHER", Value: "other"}, {Key: "VERSION", Value: "later"}}, err)
+	wantMetadata(t, "environment", entries, []metadata.Entry{{Key: "VERSION", Value: "first"}, {Key: "OTHER", Value: "other"}, {Key: "VERSION", Value: "later"}}, err, "")
 	version, err := target.OfficialVersion()
-	wantMetadataResult(t, "version", version, "first", err)
+	wantMetadata(t, "version", version, "first", err, "")
 	files, err := target.Files()
-	wantMetadataResult(t, "release files", files, []string{"sbin/zeta", "conf", "sbin/zeta"}, err)
+	wantMetadata(t, "release files", files, []string{"sbin/zeta", "conf", "sbin/zeta"}, err, "")
 	downloads, err := target.RenderDownloads()
-	wantMetadataResult(t, "downloads", downloads, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}, err)
+	wantMetadata(t, "downloads", downloads, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}, err, "")
 	target, err = data.Target("alpha")
 	if err != nil || target == nil {
 		t.Fatalf("alpha target = %#v, error = %v", target, err)
 	}
 	downloads, err = target.RenderDownloads()
-	wantMetadataResult(t, "alpha download count", len(downloads), 0, err)
+	wantMetadata(t, "alpha download count", len(downloads), 0, err, "")
 }
 
 func TestTargetFromTag(t *testing.T) {
@@ -95,10 +92,10 @@ func TestTargetFromTag(t *testing.T) {
 			data := metadata.Metadata{Targets: test.targets}
 			target, err := data.TargetFromTag(test.tag)
 			if test.wantErr != "" {
-				wantMetadataError(t, "target", target, nil, err, test.wantErr)
+				wantMetadata(t, "target", target, nil, err, test.wantErr)
 				return
 			}
-			wantMetadataResult(t, "target", target, &test.targets[test.index], err)
+			wantMetadata(t, "target", target, &test.targets[test.index], err, "")
 		})
 	}
 }
@@ -120,7 +117,7 @@ func TestLoadRejectsInvalidMetadata(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			data, err := loadTestMetadata(t, test.input)
-			wantMetadataError(t, "metadata", data, nil, err, test.wantErr)
+			wantMetadata(t, "metadata", data, nil, err, test.wantErr)
 		})
 	}
 }
@@ -141,7 +138,7 @@ func TestDownloadPlaceholderErrors(t *testing.T) {
 			t.Parallel()
 			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}, {Key: "EMPTY", Value: ""}}, Downloads: test.downloads}
 			downloads, err := target.RenderDownloads()
-			wantMetadataError(t, "downloads", downloads, nil, err, test.wantErr)
+			wantMetadata(t, "downloads", downloads, nil, err, test.wantErr)
 		})
 	}
 }
@@ -155,7 +152,7 @@ func TestEmptyFirstEnvironmentValue(t *testing.T) {
 		Downloads:     []metadata.Download{{URL: "https://example.invalid/{VERSION}", Name: "{VERSION}.tar.gz"}},
 	}
 	version, err := target.OfficialVersion()
-	wantMetadataError(t, "version", version, "", err, "missing official version value")
+	wantMetadata(t, "version", version, "", err, "missing official version value")
 	downloads, err := target.RenderDownloads()
-	wantMetadataResult(t, "empty placeholder substitution", downloads, []metadata.Download{{URL: "https://example.invalid/", Name: ".tar.gz"}}, err)
+	wantMetadata(t, "empty placeholder substitution", downloads, []metadata.Download{{URL: "https://example.invalid/", Name: ".tar.gz"}}, err, "")
 }

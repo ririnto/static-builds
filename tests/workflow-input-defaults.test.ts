@@ -48,8 +48,12 @@ const lines = (text: string) =>
       return entry;
     });
 
-const jsonOutput = (root: string, status: number) => {
-  const { stdout, stderr } = cli(root, status, "--json");
+const jsonOutput = (
+  root: string,
+  status: number,
+  mode: "--json" | "--list" = "--json"
+) => {
+  const { stdout, stderr } = cli(root, status, mode);
   assert.equal(stderr, "");
   return lines(stdout);
 };
@@ -62,39 +66,40 @@ const project = (row: object) =>
     (field): unknown => Reflect.get(row, field)
   );
 
-const literalCases = () => {
-  const file = ".github/workflows/caller.yaml";
-  const controls = `jobs:
+const literalWorkflow = (redundant: boolean) => {
+  const value = (control: string, defaultValue: string) =>
+    redundant ? defaultValue : control;
+  return `jobs:
   build:
     steps:
       - {uses: actions/checkout@v6, with: {fetch-depth: 1}}
       - uses: actions/checkout@v7
-        with: &unshared {FETCH-DEPTH: &unused 0, filter: "null", clean: "\${{ true }}"}
+        with: &unshared {FETCH-DEPTH: &unused ${value("0", "1")}, filter: ${value('"null"', "null")}, clean: "\${{ true }}"}
       - {uses: actions/upload-artifact@v7, with: {retention-days: 0}}
       - {uses: actions/setup-go@v7, with: {cache-dependency-path: go.mod}}
       - {uses: example/action@v1, with: {fetch-depth: 1}}
   release:
     uses: ./.github/workflows/reusable.yml
     with:
-      publish: false
-      fraction: 0.25
-      implicit-flag: true
-      implicit-count: 1
-      implicit-text: custom
-      midpoint: 100000000000001
+      publish: ${value("false", "true")}
+      fraction: ${value("0.25", "0.5")}
+      implicit-flag: ${value("true", "false")}
+      implicit-count: ${value("1", "0")}
+      implicit-text: ${value("custom", '""')}
+      midpoint: ${value("100000000000001", "100000000000000")}
       required-text: ""
   actions:
     steps:
       - {uses: aquasecurity/trivy-action@v0.36.0, with: {exit-code: 0, hide-progress: false}}
-      - {uses: actions/download-artifact@v8, with: {digest-mismatch: ignore}}
-      - {uses: $/.github/actions/alternate, with: {local-label: custom}}
+      - {uses: actions/download-artifact@v8, with: {digest-mismatch: ${value("ignore", "error")}}}
+      - {uses: $/.github/actions/alternate, with: {local-label: ${value("custom", "standard")}}}
       - {uses: $/.github/actions/fixture, with: {scientific-midpoint: 1234567890123445}}
   safe-local:
     steps:
       - {uses: actions/checkout@v7}
       - {run: echo Ready}
       - uses: ./.github/actions/fixture
-        with: {LOCAL-RATE: 0.00002, local-null: custom, local-optional: "", midpoint: 100000000000000.5}
+        with: {LOCAL-RATE: ${value("0.00002", '"1E-05"')}, local-null: ${value("custom", "null")}, local-optional: "", midpoint: 100000000000000.5}
   other-checkout:
     steps:
       - {uses: actions/checkout@v7, with: {repository: example/other, ref: older}}
@@ -103,6 +108,10 @@ const literalCases = () => {
       - {uses: $/.github/actions/missing}
   invalid-call: {uses: $/.github/workflows/reusable.yml@v1, with: {publish: true}}
 `;
+};
+
+const literalCases = () => {
+  const file = ".github/workflows/caller.yaml";
   const manifest = `inputs:
   local-rate: {default: 1e-5}
   local-null: {default: null}
@@ -112,7 +121,7 @@ const literalCases = () => {
 runs: {using: composite, steps: [{run: echo Ready, shell: sh}]}
 `;
   const files = {
-    [file]: controls,
+    [file]: literalWorkflow(false),
     ".github/workflows/reusable.yml": `on:
   workflow_call:
     inputs:
@@ -130,20 +139,6 @@ jobs: {run: {steps: [{run: echo Ready}]}}
       .replace("local-rate:", "local-label:")
       .replace("default: 1e-5", "default: standard")
   };
-  const changes = [
-    ["FETCH-DEPTH: &unused 0", "FETCH-DEPTH: &unused 1"],
-    ['filter: "null"', "filter: null"],
-    ["publish: false", "publish: true"],
-    ["fraction: 0.25", "fraction: 0.5"],
-    ["implicit-flag: true", "implicit-flag: false"],
-    ["implicit-count: 1", "implicit-count: 0"],
-    ["implicit-text: custom", 'implicit-text: ""'],
-    ["midpoint: 100000000000001", "midpoint: 100000000000000"],
-    ["digest-mismatch: ignore", "digest-mismatch: error"],
-    ["LOCAL-RATE: 0.00002", 'LOCAL-RATE: "1E-05"'],
-    ["local-null: custom", "local-null: null"],
-    ["local-label: custom", "local-label: standard"]
-  ] as const;
   const aliases = `  anchor-source:
     runs-on: ubuntu-latest
     steps: &sequence
@@ -166,10 +161,6 @@ jobs: {run: {steps: [{run: echo Ready}]}}
     runs-on: ubuntu-latest
     steps: *sequence
 `;
-  let workflow = controls;
-  for (const [before, after] of changes) {
-    workflow = workflow.replace(before, after);
-  }
   const expected = [
     ["FETCH-DEPTH", "actions/checkout@v7", 6, 26],
     ["filter", "actions/checkout@v7", 6, 50],
@@ -189,7 +180,7 @@ jobs: {run: {steps: [{run: echo Ready}]}}
     ["fetch-depth", "actions/checkout@v7", 56, 24],
     ["fetch-depth", "actions/checkout@v7", 59, 12]
   ];
-  return { file, files, findings: workflow + aliases, expected };
+  return { file, files, findings: literalWorkflow(true) + aliases, expected };
 };
 
 const aliasCases = () => {
@@ -302,7 +293,7 @@ const aliasCases = () => {
   const nestedCredentials = [nested, credentialsKey, enabled];
   const credential = "persist-credentials";
   const finding = (
-    [line, column]: [number, number],
+    point: [number, number],
     input: string,
     advice: string,
     anchors: ReturnType<typeof anchor>[],
@@ -310,9 +301,7 @@ const aliasCases = () => {
     reference = checkout
   ) => ({
     code,
-    file,
-    line,
-    column,
+    ...location(...point),
     input,
     reference,
     advice,
@@ -413,9 +402,7 @@ const reviewsFor = (
 await test("R35 lists contextual defaults and unsafe calls without findings", (t) => {
   const root = fixture(t, { ...unavailableFiles, ...reviewFiles });
   assert.deepEqual(jsonOutput(root, 0), []);
-  const { stdout, stderr } = cli(root, 0, "--list");
-  assert.equal(stderr, "");
-  const entries = lines(stdout);
+  const entries = jsonOutput(root, 0, "--list");
   const reviews = entries.filter(
     (row) => "kind" in row && row.kind === "left-to-review"
   );

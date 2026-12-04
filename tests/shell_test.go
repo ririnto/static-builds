@@ -25,7 +25,7 @@ func newTaskFixture(t *testing.T, files ...string) taskFixture {
 		}
 		fixture.write(t, name, source)
 	}
-	fixture.mustRun(t, "git", "init", "-q")
+	mustRunFixtureCommand(t, fixture.command(t, "git", "init", "-q"))
 	return fixture
 }
 
@@ -40,10 +40,10 @@ func (fixture taskFixture) write(t *testing.T, name string, data []byte) {
 	}
 }
 
-func (fixture taskFixture) mustRun(t *testing.T, name string, args ...string) {
+func mustRunFixtureCommand(t *testing.T, command *exec.Cmd) {
 	t.Helper()
-	if output, err := fixture.command(t, name, args...).CombinedOutput(); err != nil {
-		t.Fatalf("%s %v: %v\n%s", name, args, err, output)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %v\n%s", command.Args, err, output)
 	}
 }
 
@@ -51,6 +51,10 @@ func (fixture taskFixture) command(t *testing.T, name string, args ...string) *e
 	command := exec.CommandContext(t.Context(), name, args...)
 	command.Dir, command.Env = fixture.root, fixture.env
 	return command
+}
+
+func (fixture taskFixture) task(t *testing.T, args ...string) *exec.Cmd {
+	return fixture.command(t, "go", append([]string{"tool", "task"}, args...)...)
 }
 
 func TestShellCheckPrefersEchoForPlainOutput(t *testing.T) {
@@ -71,13 +75,13 @@ printf 'Ready\n'
 OUTPUT
 `
 	fixture.write(t, "output.sh", []byte(controls))
-	fixture.mustRun(t, "git", "add", "--", "output.sh")
-	fixture.mustRun(t, "go", "tool", "task", "shfmt", "--", "-d")
+	mustRunFixtureCommand(t, fixture.command(t, "git", "add", "--", "output.sh"))
+	mustRunFixtureCommand(t, fixture.task(t, "shfmt", "--", "-d"))
 
 	fixture.write(t, "output.sh", []byte(controls+`printf 'Ready\n'
 printf '%s\n' "All done"
 `))
-	output, err := fixture.command(t, "go", "tool", "task", "shfmt", "--", "-d").CombinedOutput()
+	output, err := fixture.task(t, "shfmt", "--", "-d").CombinedOutput()
 	if err == nil {
 		t.Fatalf("expected the shell check to fail for ordinary printf lines:\n%s", output)
 	}
