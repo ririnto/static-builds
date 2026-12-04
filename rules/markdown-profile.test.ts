@@ -20,12 +20,11 @@ await test("reports the first box character and accepts an ASCII tree", () => {
     customRules: [noBoxDrawing],
     strings: { markdown }
   });
-  const [finding] = errors;
-  strictEqual(errors.length, 1);
+  const [finding, ...otherFindings] = errors;
   deepStrictEqual(finding?.errorRange, [4, 1]);
   deepStrictEqual(
-    [finding?.lineNumber, finding?.ruleNames, finding?.fixInfo],
-    [4, [rule], null]
+    [finding?.lineNumber, finding?.ruleNames, finding?.fixInfo, otherFindings],
+    [4, [rule], null, []]
   );
 });
 

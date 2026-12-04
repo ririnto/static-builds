@@ -34,8 +34,7 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 				fixture.write(t, "dist/node-exporter/"+name, []byte("fixture payload"))
 			}
 			mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture", "--allow-empty"))
-			args := append([]string{"goreleaser", "--", "node-exporter"}, test.args...)
-			output, err := fixture.task(t, args...).CombinedOutput()
+			output, err := fixture.task(t, append([]string{"goreleaser", "--", "node-exporter"}, test.args...)...).CombinedOutput()
 			if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() != 201 ||
 				!bytes.Contains(output, []byte("Pass global options after the command")) {
 				t.Errorf("GoReleaser task exit = %v, want exit status 201 and an argument-order diagnostic\n%s", err, output)
