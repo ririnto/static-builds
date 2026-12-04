@@ -44,7 +44,9 @@ const lines = (text: string) =>
     .filter(Boolean)
     .map((line) => {
       const entry: unknown = JSON.parse(line);
-      assert.ok(entry !== null && typeof entry === "object");
+      assert.ok(
+        entry !== null && typeof entry === "object" && !Array.isArray(entry)
+      );
       return entry;
     });
 
@@ -466,21 +468,19 @@ await test("R35 reports literal, alias, and sorted continuation findings with CL
     ...alias.files,
     ...continuation.files
   });
-  const findings = jsonOutput(root, 1);
-  const at = (file: string) =>
-    findings.filter((entry) => "file" in entry && entry.file === file);
-  assert.deepEqual(
-    order(at(literal.file).map(project)),
-    order(literal.expected.map((row) => [code, literal.file, ...row]))
+  const findings = jsonOutput(root, 1).map((entry) =>
+    "file" in entry && entry.file === literal.file ? project(entry) : entry
   );
-  assert.deepEqual(order(at(alias.file)), order(alias.expected));
-  assert.deepEqual(at(continuation.file), [continuation.expected]);
-  const count = literal.expected.length + alias.expected.length + 1;
-  assert.equal(findings.length, count);
+  const expected = [
+    ...literal.expected.map((row) => [code, literal.file, ...row]),
+    ...alias.expected,
+    continuation.expected
+  ];
+  assert.deepEqual(order(findings), order(expected));
   const plain = cli(root, 1);
   assert.equal(plain.stdout, "");
   const diagnostics = plain.stderr.trimEnd().split("\n");
-  assert.equal(diagnostics.length, count);
+  assert.equal(diagnostics.length, expected.length);
   assert.ok(
     diagnostics.includes(
       `${alias.file}:26:18: ${code}: "clean" for "actions/checkout@v7" equals the default. Hand edit "clean" and preserve its alias references. &value is defined at ${alias.file}:7:23 and used at ${alias.file}:23:13, ${alias.file}:26:18.`

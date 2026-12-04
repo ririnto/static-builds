@@ -352,8 +352,7 @@ func TestDownloadRejectsEmptySourceFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newDownloadFixture(t, releaseURL)
 			f.write("metadata.json", fmt.Sprintf(`{"fixture":{"env":{"EMPTY":""},"downloads":[{"url":%q,"name":"source.tar.gz"},{"url":%q,"name":%q}]}}`, releaseURL, tc.url, tc.archive), 0600)
-			p := f.command([]string{"fixture"})
-			f.execute(p, true, "target 'fixture'", "downloads[2]."+tc.field)
+			f.execute(f.command([]string{"fixture"}), true, "target 'fixture'", "downloads[2]."+tc.field)
 			f.absent("requests")
 			f.absent(testArchive)
 		})
@@ -475,8 +474,7 @@ func TestInsecureRefreshPreservesSource(t *testing.T) {
 	f := newDownloadFixture(t, branchURL)
 	f.run(false)
 	f.metadata(strings.Replace(branchURL, "https://", "http://", 1))
-	p := f.command([]string{"fixture"})
-	f.execute(p, true, "https only")
+	f.execute(f.command([]string{"fixture"}), true, "https only")
 	f.published(source, request)
 }
 
