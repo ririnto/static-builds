@@ -1,5 +1,5 @@
 import { deepStrictEqual, strictEqual } from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -80,42 +80,42 @@ await test("reports sentence and clause joins without rewriting Markdown", () =>
   strictEqual(applyFixes(invalid, errors), invalid);
 });
 
-await test("requires a reason for each CommonJS or ESM script", (t) => {
-  const cwd = fs.mkdtempSync(path.join(tmpdir(), "static-builds-scripts-"));
-  t.after(() => {
-    fs.rmSync(cwd, { force: true, recursive: true });
-  });
-  const env = { PATH: process.env.PATH };
+await test("requires a reason for each CommonJS or ESM script", () => {
+  using dir = fs.mkdtempDisposableSync(path.join(tmpdir(), "scripts-"));
+  const local = (file: string) => path.join(dir.path, file);
+  const options = { cwd: dir.path, env: { PATH: process.env.PATH } };
   const script = "check-typescript-scripts.ts";
   const allowlist = "typescript-script-allowlist.json";
   const scripts = new URL("../scripts/", import.meta.url);
   for (const file of [script, allowlist]) {
-    fs.copyFileSync(new URL(file, scripts), path.join(cwd, file));
+    fs.copyFileSync(new URL(file, scripts), local(file));
   }
-  const run = (command: string, args: string[], status: number) => {
-    const result = spawnSync(command, args, { cwd, encoding: "utf-8", env });
+  const git = (...args: string[]) => execFileSync("git", args, options);
+  const check = (status = 0) => {
+    const result = spawnSync(process.execPath, [script], {
+      ...options,
+      encoding: "utf-8"
+    });
     strictEqual(result.error, undefined);
     strictEqual(result.status, status, result.stderr);
     return result.stderr;
   };
-  const check = (status: number) => run(process.execPath, [script], status);
-  const paths = () =>
-    check(1)
-      .match(/^"[^"\n]+"/gmu)
-      ?.toSorted();
-  const write = (file: string, contents = "") => {
-    fs.writeFileSync(path.join(cwd, file), contents);
-  };
-  run("git", ["init", "--quiet"], 0);
-  check(0);
-  write("host adapter.cjs");
-  write("new.mjs");
-  run("git", ["add", "--", "host adapter.cjs"], 0);
+  const quotedPath = /^"[^"\n]+"/gmu;
+  const paths = () => check(1).match(quotedPath)?.toSorted();
+  git("init", "--quiet");
+  check();
+  for (const file of ["host adapter.cjs", "new.mjs"]) {
+    fs.writeFileSync(local(file), "");
+  }
+  git("add", "--", "host adapter.cjs");
   deepStrictEqual(paths(), ['"host adapter.cjs"', '"new.mjs"']);
-  write(allowlist, '{"host adapter.cjs":"The host loads CommonJS adapters."}');
+  fs.writeFileSync(
+    local(allowlist),
+    '{"host adapter.cjs":"The host loads CommonJS adapters."}'
+  );
   deepStrictEqual(paths(), ['"new.mjs"']);
-  fs.rmSync(path.join(cwd, "new.mjs"));
-  check(0);
-  write(allowlist, '{"host adapter.cjs":" "}');
+  fs.rmSync(local("new.mjs"));
+  check();
+  fs.writeFileSync(local(allowlist), '{"host adapter.cjs":" "}');
   strictEqual(check(1).includes("nonempty reasons"), true);
 });

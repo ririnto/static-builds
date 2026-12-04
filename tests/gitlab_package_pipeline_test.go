@@ -29,10 +29,6 @@ func TestGitLabPackagePipeline(t *testing.T) {
 	const httpd = "apache-httpd"
 	tag := "httpd-" + versions[httpd] + "-1"
 	fixture := taskFixture{root: "..", env: append(os.Environ(), "METADATA_PATH_OVERRIDE=")}
-	task := func(t *testing.T, args ...string) ([]byte, error) {
-		return fixture.command(t, "go", append([]string{"tool", "task"}, args...)...).Output()
-	}
-
 	for _, scenario := range []struct {
 		name, branch, tag, suffix, policy, wantError string
 	}{
@@ -50,7 +46,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 					packages[target] = target + "-" + version + scenario.suffix
 				}
 			case scenario.wantError == "":
-				stdout, err := task(t, "manifest", "--", "get-target-from-tag", scenario.tag)
+				stdout, err := fixture.task(t, "manifest", "--", "get-target-from-tag", scenario.tag).Output()
 				target = strings.TrimSpace(string(stdout))
 				if err != nil || target != httpd {
 					t.Fatalf("target for %q = %q, error = %v; want %q", scenario.tag, target, err, httpd)
@@ -58,9 +54,9 @@ func TestGitLabPackagePipeline(t *testing.T) {
 				packages[httpd] = scenario.tag
 			}
 
-			stdout, err := task(t, "jsonnet", "--", "-S", "--ext-str", "branch="+scenario.branch,
+			stdout, err := fixture.task(t, "jsonnet", "--", "-S", "--ext-str", "branch="+scenario.branch,
 				"--ext-str", "target="+target, "--ext-str", "component_ref=gitlab.example.com/group/project/static-release@test",
-				"--tla-str", "release_tag="+scenario.tag)
+				"--tla-str", "release_tag="+scenario.tag).Output()
 			if scenario.wantError != "" {
 				exitErr, ok := errors.AsType[*exec.ExitError](err)
 				if !ok || exitErr.ExitCode() <= 0 || !strings.Contains(string(exitErr.Stderr), scenario.wantError) {
