@@ -61,7 +61,6 @@
 
 - Write agent instructions in English and retain decisions that source or configuration cannot show.
 - Keep assumptions, source correspondence, and evidence beside the relevant model instead of duplicating them across instruction files.
-- Maintain one canonical TLA+ model and configuration per topic.
 - Generate statecharts from explored model transitions and preserve existing invariants when reorganizing files.
 - Use one complete sentence per Markdown source line and at most one sentence per table cell.
 - Separate Markdown paragraphs with blank lines.

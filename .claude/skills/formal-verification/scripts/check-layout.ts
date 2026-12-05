@@ -222,6 +222,10 @@ const isFormalScript = (file: string, extension: string): boolean => {
     peleImportCall.test(source)
   );
 };
+const assetsByTopic = new Map<
+  string,
+  { models: number; configurations: number }
+>();
 for (const file of files) {
   const folder = dirname(file);
   const extension = extname(file);
@@ -236,11 +240,23 @@ for (const file of files) {
   ) {
     if (
       section !== "assets" ||
-      !topic.test(model ?? "") ||
+      model === undefined ||
+      !topic.test(model) ||
       !leaf ||
       nested.length > 0
     ) {
       expected = "assets/<model>/";
+    } else {
+      const counts = assetsByTopic.get(model) ?? {
+        models: 0,
+        configurations: 0
+      };
+      if (extension === ".tla") {
+        counts.models += 1;
+      } else {
+        counts.configurations += 1;
+      }
+      assetsByTopic.set(model, counts);
     }
   } else if (
     formalCharts.has(file) ||
@@ -269,6 +285,14 @@ for (const file of files) {
   }
   if (expected !== undefined) {
     process.stderr.write(`${file}: expected ${skill}/${expected}\n`);
+    process.exitCode = 1;
+  }
+}
+for (const [name, counts] of assetsByTopic) {
+  if (counts.models !== 1 || counts.configurations !== 1) {
+    process.stderr.write(
+      `${skill}/assets/${name}: expected one .tla model and one .cfg configuration, found ${counts.models} and ${counts.configurations}\n`
+    );
     process.exitCode = 1;
   }
 }

@@ -424,6 +424,14 @@ func TestDownloadMaxTime(t *testing.T) {
 	}
 }
 
+func TestCachedReleaseDoesNotRequireTransferTimeout(t *testing.T) {
+	f := newDownloadFixture(t, releaseURL)
+	f.write(testArchive, source, 0600)
+	f.run(false, "DOWNLOAD_MAX_TIME=0")
+	f.archive(source)
+	f.absent("requests")
+}
+
 func TestInterruptedDownloadCanRerun(t *testing.T) {
 	t.Parallel()
 	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
