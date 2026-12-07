@@ -26,7 +26,6 @@ The model does not prove download integrity, retry liveness, or concurrent publi
 | GitHub release | Resolve tag, validate version, build, scan, package, upload, publish. | `.github/workflows/template-release.yml` publishes only after the release job succeeds. |
 | Release retry | Existing release or missing release, asset replacement or release creation. | GoReleaser owns release creation and asset replacement through `.goreleaser.yaml`. |
 | GitLab package | Eligible branch, generated configuration, manual trigger, child build, artifacts. | `.gitlab-ci.yaml` permits package generation on `main` and `feature/*`. |
-| | | Feature package versions end in `-beta`. |
 | Contributor hooks | Git operation, checks, success or blocked operation. | Both tracked hooks invoke the complete contributor checks. |
 
 Static verification checks metadata-selected release executables, including Apache HTTPd's `rotatelogs`.
