@@ -41,7 +41,7 @@ jobs:
         run: go tool task nilaway -- ./...
 
       - name: Check shell formatting
-        run: go tool task shfmt -- -d
+        run: go tool task check:shfmt
 
       - name: Check Jsonnet formatting
         run: go tool task jsonnetfmt -- --test

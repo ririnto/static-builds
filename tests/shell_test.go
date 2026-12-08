@@ -76,12 +76,12 @@ OUTPUT
 `
 	fixture.write(t, "output.sh", []byte(controls))
 	mustRunFixtureCommand(t, fixture.command(t, "git", "add", "--", "output.sh"))
-	mustRunFixtureCommand(t, fixture.task(t, "shfmt", "--", "-d"))
+	mustRunFixtureCommand(t, fixture.task(t, "check:shfmt"))
 
 	fixture.write(t, "output.sh", []byte(controls+`printf 'Ready\n'
 printf '%s\n' "All done"
 `))
-	output, err := fixture.task(t, "shfmt", "--", "-d").CombinedOutput()
+	output, err := fixture.task(t, "check:shfmt").CombinedOutput()
 	if err == nil {
 		t.Fatalf("expected the shell check to fail for ordinary printf lines:\n%s", output)
 	}

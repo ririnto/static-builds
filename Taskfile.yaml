@@ -116,10 +116,7 @@ tasks:
         vars:
           CLI_ARGS_LIST:
             ref: 'list "-diff"'
-      - task: shfmt
-        vars:
-          CLI_ARGS_LIST:
-            ref: 'list "-d"'
+      - check:shfmt
       - task: jsonnetfmt
         vars:
           CLI_ARGS_LIST:
@@ -140,8 +137,24 @@ tasks:
     cmds:
       - go mod tidy {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
 
+  check:shfmt:
+    desc: Check maintained shell script formatting and policy
+    cmds:
+      - task: shfmt
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "-d"'
+
+  fix:shfmt:
+    desc: Format maintained shell scripts
+    cmds:
+      - task: shfmt
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list "-w"'
+
   shfmt:
-    desc: Format or lint maintained shell scripts
+    internal: true
     vars:
       SHELL_PATHS:
         sh: git ls-files -z '*.sh' '.husky/pre-*'
