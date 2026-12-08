@@ -52,14 +52,14 @@ COPY --from=build-glibc /sbin/dnsmasq /proof/dnsmasq
 RUN --network=none set -eu; \
     mkdir -p /proof/etc /proof/dev; \
     cp /etc/passwd /etc/group /proof/etc/; \
-    printf 'hosts: files\npasswd: files\ngroup: files\n' > /proof/etc/nsswitch.conf; \
+    { echo 'hosts: files'; echo 'passwd: files'; echo 'group: files'; } > /proof/etc/nsswitch.conf; \
     echo '127.0.0.1 present.sb-test.invalid' > /proof/etc/hosts; \
     dd if=/dev/urandom of=/proof/dev/urandom bs=1024 count=1; \
     touch /proof/dev/null; \
     chroot /proof /dnsmasq --test --conf-file=/dev/null --server=present.sb-test.invalid; \
     absent=0; \
     chroot /proof /dnsmasq --test --conf-file=/dev/null --server=absent.sb-test.invalid || absent=$?; \
-    printf 'present=0 absent=%s\n' "$absent"; \
+    echo "present=0 absent=$absent"; \
     test "$absent" -eq 1; \
     touch /verified
 
@@ -119,7 +119,7 @@ RUN file -b "${TARGET_PREFIX}/sbin/dnsmasq" | grep '^ELF '
 RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/dnsmasq" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
     && test -n "$abi" \
     && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
+    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v

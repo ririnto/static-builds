@@ -87,14 +87,14 @@ RUN file -b "${TARGET_PREFIX}/bin/httpd" | grep '^ELF '
 RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/httpd" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
     && test -n "$abi" \
     && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
+    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/httpd" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/httpd" | ( ! grep '(NEEDED)' )
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/bin/rotatelogs" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
 RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/rotatelogs" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
     && test -n "$abi" \
     && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
+    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/httpd" -V
