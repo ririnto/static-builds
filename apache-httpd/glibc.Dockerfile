@@ -18,7 +18,7 @@ RUN --mount=type=cache,id=apache-httpd-glibc-apt-archives-${TARGETARCH},sharing=
     --mount=type=cache,id=apache-httpd-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get update && \
-    apt-get install -y --no-install-recommends build-essential perl libssl-dev libnghttp2-dev libpcre2-dev zlib1g-dev libexpat1-dev libbrotli-dev
+    apt-get install -y --no-install-recommends build-essential perl libssl-dev libnghttp2-dev libpcre2-dev zlib1g-dev libexpat1-dev libbrotli-dev libzstd-dev
 ADD ".cache/downloads/apache-httpd/httpd-${HTTPD_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/apache-httpd/apr-${APR_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/apache-httpd/apr-util-${APR_UTIL_VERSION}.tar.gz" /build/

@@ -171,7 +171,7 @@ RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locke
     --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get update && \
-    apt-get install -y --no-install-recommends build-essential libssl-dev libpcre2-dev zlib1g-dev liblua5.4-dev libcrypt-dev libcap-dev pkgconf
+    apt-get install -y --no-install-recommends build-essential libssl-dev libpcre2-dev libzstd-dev zlib1g-dev liblua5.4-dev libcrypt-dev libcap-dev pkgconf
 ADD ".cache/downloads/haproxy/haproxy-${HAPROXY_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/haproxy/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}.tar.gz" /build/
 COPY --from=otel-cpp /opt /opt

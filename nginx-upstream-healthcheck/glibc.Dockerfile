@@ -19,7 +19,7 @@ RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apt-archives-${TARGET
     --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get update && \
-    apt-get install -y --no-install-recommends build-essential cmake pkgconf libatomic-ops-dev libssl-dev libpcre2-dev zlib1g-dev
+    apt-get install -y --no-install-recommends build-essential cmake pkgconf libatomic-ops-dev libssl-dev libzstd-dev libpcre2-dev zlib1g-dev
 ADD ".cache/downloads/nginx-upstream-healthcheck/nginx-${NGINX_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/nginx-upstream-healthcheck/nginx-module-vts-${NGINX_VTS_MODULE_VERSION}.tar.gz" "/build/nginx-${NGINX_VERSION}/"
 ADD ".cache/downloads/nginx-upstream-healthcheck/njs-${NJS_VERSION}.tar.gz" /build/
@@ -32,6 +32,7 @@ ENV NJS_QUICKJS=YES
 ENV NJS_LIBXSLT=NO
 COPY nginx-upstream-healthcheck/ngx_http_upstream_healthcheck_module "/build/nginx-${NGINX_VERSION}/ngx_http_upstream_healthcheck_module"
 WORKDIR "/build/nginx-${NGINX_VERSION}"
+RUN sed -i 's/-lssl -lcrypto $NGX_LIBDL/$(pkg-config --static --libs openssl) $NGX_LIBDL/' auto/lib/openssl/conf
 RUN ./configure \
   --prefix="${TARGET_PREFIX}" \
   --conf-path=config/nginx.conf \
@@ -61,7 +62,7 @@ RUN ./configure \
   "--add-module=ngx_http_upstream_healthcheck_module" \
   "--add-module=/build/njs-${NJS_VERSION}/nginx" \
   --with-cc-opt="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
-  --with-ld-opt="-L/usr/local/lib -static-pie -static-libgcc -Wl,-E -rdynamic -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed" \
+  --with-ld-opt="-L/usr/local/lib -static-pie -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed" \
   --with-libatomic
 RUN make "-j$(nproc)"
 RUN make install
