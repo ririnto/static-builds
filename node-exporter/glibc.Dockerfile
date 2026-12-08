@@ -8,6 +8,8 @@ ARG TARGETARCH
 ARG NODE_EXPORTER_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 ADD ".cache/downloads/node-exporter/node-exporter-${NODE_EXPORTER_VERSION}.tar.gz" /build/
 WORKDIR "/build/node_exporter-${NODE_EXPORTER_VERSION}"
@@ -29,6 +31,7 @@ RUN --mount=type=cache,id=node-exporter-glibc-dnf-${TARGETARCH},sharing=locked,t
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/node_exporter"
 RUN file -b "${TARGET_PREFIX}/bin/node_exporter" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/bin/node_exporter" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/bin/node_exporter" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/node_exporter" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace -qq -e trace=execve "${TARGET_PREFIX}/bin/node_exporter" --version 2>&1 \

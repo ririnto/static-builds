@@ -12,6 +12,8 @@ ARG NJS_VERSION
 ARG QUICKJS_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
@@ -76,6 +78,7 @@ RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-dnf-${TARGETARCH},sha
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/sbin/nginx"
 RUN file -b "${TARGET_PREFIX}/sbin/nginx" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/sbin/nginx" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/sbin/nginx" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/nginx" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/nginx" -V

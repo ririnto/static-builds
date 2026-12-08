@@ -11,6 +11,8 @@ ARG APR_VERSION
 ARG APR_UTIL_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 RUN --mount=type=cache,id=apache-httpd-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=apache-httpd-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
@@ -79,9 +81,11 @@ COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/httpd"
 RUN test -x "${TARGET_PREFIX}/bin/rotatelogs"
 RUN file -b "${TARGET_PREFIX}/bin/httpd" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/bin/httpd" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/bin/httpd" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/httpd" | ( ! grep '(NEEDED)' )
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/bin/rotatelogs" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
+RUN readelf -nW "${TARGET_PREFIX}/bin/rotatelogs" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/httpd" -V

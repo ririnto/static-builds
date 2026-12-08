@@ -9,6 +9,8 @@ ARG BUILD_TARGET=monit
 ARG MONIT_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 RUN --mount=type=cache,id=monit-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=monit-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
@@ -40,6 +42,7 @@ RUN --mount=type=cache,id=monit-glibc-dnf-${TARGETARCH},sharing=locked,target=/v
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/monit"
 RUN file -b "${TARGET_PREFIX}/bin/monit" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/bin/monit" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/bin/monit" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/monit" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/monit" -V

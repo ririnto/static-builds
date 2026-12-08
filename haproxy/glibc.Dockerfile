@@ -7,6 +7,9 @@ ARG HARDENING_CFLAGS="-O2 -pipe -fPIC -fstack-protector-strong -fstack-clash-pro
 FROM ${GLIBC_BUILD_IMAGE} AS otel-base
 ARG TARGETARCH
 ARG BUILD_TARGET=haproxy
+
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
     rm -f /etc/apt/apt.conf.d/docker-clean \
@@ -162,6 +165,8 @@ ARG HAPROXY_VERSION
 ARG HAPROXY_OTEL_ADDON_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
@@ -229,6 +234,7 @@ RUN --mount=type=cache,id=haproxy-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/sbin/haproxy"
 RUN file -b "${TARGET_PREFIX}/sbin/haproxy" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/sbin/haproxy" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv

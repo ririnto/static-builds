@@ -15,6 +15,9 @@ ARG ALPINE_324_IMAGE=scratch
 FROM ${GLIBC_BUILD_IMAGE} AS compile-glibc
 ARG TARGETARCH
 ARG DNSMASQ_VERSION
+
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 RUN --mount=type=cache,id=dnsmasq-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=dnsmasq-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
@@ -112,6 +115,7 @@ RUN --mount=type=cache,id=dnsmasq-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build-glibc /sbin/ ${TARGET_PREFIX}/sbin/
 RUN test -x "${TARGET_PREFIX}/sbin/dnsmasq"
 RUN file -b "${TARGET_PREFIX}/sbin/dnsmasq" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/sbin/dnsmasq" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v

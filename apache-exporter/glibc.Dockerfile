@@ -9,6 +9,8 @@ ARG BUILD_TARGET=apache-exporter
 ARG APACHE_EXPORTER_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 ADD ".cache/downloads/apache-exporter/apache-exporter-${APACHE_EXPORTER_VERSION}.tar.gz" /build/
 WORKDIR "/build/apache_exporter-${APACHE_EXPORTER_VERSION}"
@@ -30,6 +32,7 @@ RUN --mount=type=cache,id=apache-exporter-glibc-dnf-${TARGETARCH},sharing=locked
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/apache-exporter"
 RUN file -b "${TARGET_PREFIX}/bin/apache-exporter" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/bin/apache-exporter" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/apache-exporter" --version

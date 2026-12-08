@@ -9,6 +9,8 @@ ARG BUILD_TARGET=coredns
 ARG COREDNS_VERSION
 ARG TARGET_PREFIX
 
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
+
 WORKDIR /build
 ADD ".cache/downloads/coredns/coredns-${COREDNS_VERSION}.tar.gz" /build/
 WORKDIR "/build/coredns-${COREDNS_VERSION}"
@@ -31,6 +33,7 @@ RUN --mount=type=cache,id=coredns-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build /build/coredns-${COREDNS_VERSION}/coredns ${TARGET_PREFIX}/coredns
 RUN test -x "${TARGET_PREFIX}/coredns"
 RUN file -b "${TARGET_PREFIX}/coredns" | grep '^ELF '
+RUN readelf -nW "${TARGET_PREFIX}/coredns" | grep -F NT_GNU_ABI_TAG
 RUN readelf -l "${TARGET_PREFIX}/coredns" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/coredns" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/coredns" -version
