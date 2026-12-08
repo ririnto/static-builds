@@ -71,6 +71,7 @@
       "ALPINE_VERSION": "3.23.8",
       "HAPROXY_OTEL_ADDON_VERSION": "2.3.0",
       "HAPROXY_OTEL_C_WRAPPER_VERSION": "3.4.0",
+      "CURL_VERSION": "8.23.0",
       "HAPROXY_VERSION": "3.4.8",
       "HAPROXY_VERSION_SERIES": "3.4",
       "NLOHMANN_JSON_VERSION": "3.12.0",
@@ -169,7 +170,7 @@
     "tag_prefix": "coredns",
     "release_files": ["coredns"],
     "env": {
-      "GOLANG_IMAGE_TAG": "1-alpine",
+      "GO_VERSION": "1",
       "COREDNS_VERSION": "1.15.0",
       "CENTOS_VERSION": "7.9.2009",
       "UBI10_MINIMAL_VERSION": "10.3-1795002774"
@@ -187,7 +188,6 @@
     "release_files": ["sbin/dnsmasq"],
     "env": {
       "ALPINE_VERSION": "3.23.8",
-      "DNSMASQ_GLIBC_BUILD_IMAGE": "debian:13.8",
       "DNSMASQ_VERSION": "2.93",
       "CENTOS_VERSION": "7.9.2009",
       "UBI10_MINIMAL_VERSION": "10.3-1795002774",

@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
 ARG ALPINE_VERSION
-ARG DNSMASQ_GLIBC_BUILD_IMAGE
+ARG GLIBC_BUILD_IMAGE
+ARG UBI10_MINIMAL_VERSION
+ARG CENTOS_VERSION
+ARG TARGET_PREFIX=/home/nobody
 ARG RUNTIME_IMAGE=scratch
 ARG CENTOS_7_IMAGE=scratch
 ARG UBI_9_IMAGE=scratch
@@ -10,7 +13,7 @@ ARG DEBIAN_13_IMAGE=scratch
 ARG ALPINE_323_IMAGE=scratch
 ARG ALPINE_324_IMAGE=scratch
 
-FROM ${DNSMASQ_GLIBC_BUILD_IMAGE} AS compile-glibc
+FROM ${GLIBC_BUILD_IMAGE} AS compile-glibc
 ARG DNSMASQ_VERSION
 WORKDIR /build
 RUN set -eu; \
@@ -97,3 +100,46 @@ COPY --from=debian-11 /verified /debian-11
 COPY --from=debian-13 /verified /debian-13
 COPY --from=alpine-3-23 /verified /alpine-3-23
 COPY --from=alpine-3-24 /verified /alpine-3-24
+
+FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG TARGETARCH
+ARG BUILD_TARGET=dnsmasq
+ARG TARGET_PREFIX
+RUN --mount=type=cache,id=dnsmasq-glibc-dnf-${TARGETARCH},sharing=locked,target=/var/cache/dnf \
+    microdnf -y install file binutils strace
+COPY --from=build-glibc /sbin/ ${TARGET_PREFIX}/sbin/
+RUN test -x "${TARGET_PREFIX}/sbin/dnsmasq"
+RUN file -b "${TARGET_PREFIX}/sbin/dnsmasq" | grep '^ELF '
+RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
+RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
+RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v
+RUN echo "nobody:x:65534:" > /etc/group
+RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
+
+FROM centos:${CENTOS_VERSION} AS verify-centos
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG TARGETARCH
+ARG CENTOS_VERSION
+ARG TARGET_PREFIX
+RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN --mount=type=cache,id=dnsmasq-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
+    yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
+COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}
+RUN test -x "${TARGET_PREFIX}/sbin/dnsmasq"
+RUN file -b "${TARGET_PREFIX}/sbin/dnsmasq" | grep '^ELF '
+RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/sbin/dnsmasq" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
+RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
+RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
+RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v
+
+FROM scratch
+
+ARG TARGET_PREFIX
+
+COPY --from=verify-centos ${TARGET_PREFIX} .
+COPY --from=verify /etc/passwd /etc/group /etc/
+EXPOSE 53 53/udp 67/udp
+ENTRYPOINT ["./sbin/dnsmasq"]
+CMD ["-k"]

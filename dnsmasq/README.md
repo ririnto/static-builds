@@ -43,8 +43,8 @@ Set `BUILDKIT_PLATFORM` to `linux/amd64` on an amd64 host.
 
 ```sh
 go tool task download -- dnsmasq
-BUILDKIT_PLATFORM=linux/arm64 go tool task build -- dnsmasq \
-  --opt filename=glibc.Dockerfile --opt target=build-glibc \
+BUILDKIT_PLATFORM=linux/arm64 go tool task build:glibc -- dnsmasq \
+  --opt target=build-glibc \
   --output type=local,dest=.out/dnsmasq-glibc
 readelf -W -h .out/dnsmasq-glibc/sbin/dnsmasq
 readelf -W -l .out/dnsmasq-glibc/sbin/dnsmasq
@@ -57,8 +57,8 @@ Override the build argument `RUNTIME_IMAGE` to check a different tag.
 
 ```sh
 RUNTIME_IMAGE=debian:13.8-slim
-BUILDKIT_PLATFORM=linux/arm64 go tool task build -- dnsmasq \
-  --opt filename=glibc.Dockerfile --opt target=verify-glibc-runtime \
+BUILDKIT_PLATFORM=linux/arm64 go tool task build:glibc -- dnsmasq \
+  --opt target=verify-glibc-runtime \
   --opt "build-arg:RUNTIME_IMAGE=$RUNTIME_IMAGE" --progress=plain
 ```
 

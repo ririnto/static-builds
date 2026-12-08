@@ -302,6 +302,23 @@ docker run --rm \
 
 Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style, validation, commit bodies, issues, and pull requests.
 
+## glibc variants
+
+Each target has a `glibc.Dockerfile` that builds and verifies a separate Linux image.
+C and C++ builds use the Debian glibc toolchain.
+Go builds use cgo and external static linking.
+Vector builds from upstream Rust source for `linux/amd64`.
+The default build profiles and release contents remain unchanged.
+
+Select an explicit target and download its sources before building the glibc variant.
+
+```sh
+go tool task download -- dnsmasq
+go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
+```
+
+[glibc Build Validation](.github/workflows/validate-glibc.yml) uploads OCI image archives without publishing them.
+
 ## Developer Guide
 
 ### Dependency Updates
@@ -478,10 +495,10 @@ Docker Desktop의 동일한 arm64 Linux 커널에서 정적 바이너리의 ELF�
 C 라이브러리별 빌드를 추가하는 대상은 해당 대상 디렉터리에 `musl.Dockerfile`과 `glibc.Dockerfile`을 둔다.
 빌드 명령, 워크플로 및 참조 경로에는 사용하는 Dockerfile 이름을 명시한다.
 배포판 버전별 검증은 같은 멀티스테이지 빌드에 배포판당 한 스테이지로 둔다.
-기존 빌드 설정은 `GO_VERSION=1`, `GOLANG_IMAGE_TAG=1-alpine`, `ALPINE_VERSION=3.23.8`, `UBI10_MINIMAL_VERSION=10.3-1795002774`를 유지한다.
+기존 빌드 설정은 `GO_VERSION=1`, `ALPINE_VERSION=3.23.8`, `UBI10_MINIMAL_VERSION=10.3-1795002774`를 유지한다.
 
 Apache Exporter는 [`musl.Dockerfile`](apache-exporter/musl.Dockerfile)에서 `CGO_ENABLED=0`으로 빌드한다.
-[`glibc.Dockerfile`](apache-exporter/glibc.Dockerfile)은 내보낸 같은 바이너리를 배포판별 스테이지에서 네트워크 없이 `--version`으로 실행한다.
+[`runtime.Dockerfile`](apache-exporter/runtime.Dockerfile)은 기본 빌드에서 내보낸 바이너리를 배포판별 스테이지에서 네트워크 없이 `--version`으로 실행한다.
 PR의 amd64 및 arm64 빌드와 태그의 amd64 빌드는 [검증 액션](.github/actions/verify-runtime-matrix/action.yml)의 7개 이미지에서 실행이 성공한 뒤 패키징한다.
 
 #### 후보와 빌드 결과

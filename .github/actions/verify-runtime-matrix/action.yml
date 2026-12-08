@@ -14,15 +14,17 @@ runs:
       env:
         BUILD_TARGET: ${{ inputs.target }}
       run: |-
+        build_task=build:glibc
         runtime_context=()
         if [[ "$BUILD_TARGET" == apache-exporter ]]; then
+          build_task=build
           runtime_context=(
+            --opt filename=runtime.Dockerfile
             --local runtime-artifact=dist/apache-exporter
             --opt context:runtime-artifact=local:runtime-artifact
           )
         fi
-        go tool task build -- "$BUILD_TARGET" \
-          --opt filename=glibc.Dockerfile \
+        go tool task "$build_task" -- "$BUILD_TARGET" \
           --opt target=verify-runtime-matrix \
           "${runtime_context[@]}" \
           --opt build-arg:CENTOS_7_IMAGE=centos:7.9.2009 \
