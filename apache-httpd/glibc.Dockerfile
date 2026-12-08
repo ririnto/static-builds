@@ -25,8 +25,8 @@ ADD ".cache/downloads/apache-httpd/apr-util-${APR_UTIL_VERSION}.tar.gz" /build/
 RUN mv "/build/apr-${APR_VERSION}" "/build/httpd-${HTTPD_VERSION}/srclib/apr"
 RUN mv "/build/apr-util-${APR_UTIL_VERSION}" "/build/httpd-${HTTPD_VERSION}/srclib/apr-util"
 WORKDIR "/build/httpd-${HTTPD_VERSION}"
-# Keep the OpenSSL compression dependency after libcrypto in static links.
-RUN sed -i '/^ *ap_openssl_libs=.*apr_config --libs/s/"$/ -l:libzstd.a"/' configure
+# Keep the OpenSSL compression libraries after libcrypto in static links.
+RUN sed -i '/^ *ap_openssl_libs=.*apr_config --libs/s/"$/ -l:libz.a -l:libzstd.a"/' configure
 RUN ./configure \
     --prefix=${TARGET_PREFIX} \
     --disable-shared \
