@@ -34,10 +34,10 @@ RUN --mount=type=cache,id=coredns-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build /build/coredns-${COREDNS_VERSION}/coredns ${TARGET_PREFIX}/coredns
 RUN test -x "${TARGET_PREFIX}/coredns"
 RUN file -b "${TARGET_PREFIX}/coredns" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/coredns" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
-    && test -n "$abi" \
-    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/coredns" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
+    test -n "$abi" && \
+    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
+    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/coredns" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/coredns" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/coredns" -version

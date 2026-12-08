@@ -16,9 +16,9 @@ RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
 WORKDIR /build
 RUN --mount=type=cache,id=apache-httpd-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=apache-httpd-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential perl libssl-dev libnghttp2-dev libpcre2-dev zlib1g-dev libexpat1-dev libbrotli-dev
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends build-essential perl libssl-dev libnghttp2-dev libpcre2-dev zlib1g-dev libexpat1-dev libbrotli-dev
 ADD ".cache/downloads/apache-httpd/httpd-${HTTPD_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/apache-httpd/apr-${APR_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/apache-httpd/apr-util-${APR_UTIL_VERSION}.tar.gz" /build/
@@ -84,17 +84,17 @@ COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/httpd"
 RUN test -x "${TARGET_PREFIX}/bin/rotatelogs"
 RUN file -b "${TARGET_PREFIX}/bin/httpd" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/httpd" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
-    && test -n "$abi" \
-    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/httpd" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
+    test -n "$abi" && \
+    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
+    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/httpd" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/httpd" | ( ! grep '(NEEDED)' )
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/bin/rotatelogs" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/rotatelogs" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
-    && test -n "$abi" \
-    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/rotatelogs" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
+    test -n "$abi" && \
+    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
+    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/httpd" -V

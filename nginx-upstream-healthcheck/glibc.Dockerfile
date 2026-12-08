@@ -17,9 +17,9 @@ RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
 WORKDIR /build
 RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential cmake pkgconf libatomic-ops-dev libssl-dev libpcre2-dev zlib1g-dev
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends build-essential cmake pkgconf libatomic-ops-dev libssl-dev libpcre2-dev zlib1g-dev
 ADD ".cache/downloads/nginx-upstream-healthcheck/nginx-${NGINX_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/nginx-upstream-healthcheck/nginx-module-vts-${NGINX_VTS_MODULE_VERSION}.tar.gz" "/build/nginx-${NGINX_VERSION}/"
 ADD ".cache/downloads/nginx-upstream-healthcheck/njs-${NJS_VERSION}.tar.gz" /build/
@@ -79,10 +79,10 @@ RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-dnf-${TARGETARCH},sha
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/sbin/nginx"
 RUN file -b "${TARGET_PREFIX}/sbin/nginx" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/nginx" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
-    && test -n "$abi" \
-    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/nginx" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
+    test -n "$abi" && \
+    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
+    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/sbin/nginx" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/nginx" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/nginx" -V

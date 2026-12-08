@@ -13,18 +13,18 @@ RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
 WORKDIR /build
 RUN --mount=type=cache,id=vector-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=vector-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends clang cmake libclang-dev pkgconf protobuf-compiler
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends clang cmake libclang-dev pkgconf protobuf-compiler
 ADD ".cache/downloads/vector/vector-${VECTOR_VERSION}-source.tar.gz" /build/
 WORKDIR "/build/vector-${VECTOR_VERSION}"
 RUN --mount=type=cache,id=vector-glibc-cargo-registry-${TARGETARCH},sharing=locked,target=/usr/local/cargo/registry \
     --mount=type=cache,id=vector-glibc-cargo-git-${TARGETARCH},sharing=locked,target=/usr/local/cargo/git \
-    test "$TARGETARCH" = amd64 \
-    && RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 \
+    test "$TARGETARCH" = amd64 && \
+    RUSTFLAGS="-C target-feature=+crt-static" CARGO_PROFILE_RELEASE_DEBUG=0 \
         cargo build --target x86_64-unknown-linux-gnu --release --locked \
-        --bin vector --no-default-features --features default-cmake \
-    && install -D target/x86_64-unknown-linux-gnu/release/vector "${TARGET_PREFIX}/bin/vector"
+        --bin vector --no-default-features --features default-cmake && \
+    install -D target/x86_64-unknown-linux-gnu/release/vector "${TARGET_PREFIX}/bin/vector"
 
 FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
@@ -39,10 +39,10 @@ COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test "$TARGETARCH" = amd64
 RUN test -x "${TARGET_PREFIX}/bin/vector"
 RUN file -b "${TARGET_PREFIX}/bin/vector" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/vector" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
-    && test -n "$abi" \
-    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/vector" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
+    test -n "$abi" && \
+    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
+    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/vector" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/vector" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/vector" --version

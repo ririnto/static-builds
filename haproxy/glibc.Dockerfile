@@ -12,9 +12,9 @@ RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
 
 RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential ca-certificates cmake git patch perl pkgconf python3 libssl-dev zlib1g-dev
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends build-essential ca-certificates cmake git patch perl pkgconf python3 libssl-dev zlib1g-dev
 
 FROM otel-base AS otel-abseil
 ARG ABSEIL_CPP_VERSION
@@ -88,11 +88,11 @@ COPY --from=otel-protobuf /opt /opt
 COPY --from=otel-rapidyaml /opt /opt
 ARG CURL_VERSION
 ADD ".cache/downloads/haproxy/curl-${CURL_VERSION}.tar.gz" /build/
-RUN cd "/build/curl-${CURL_VERSION}" \
-    && ./configure --prefix=/opt --disable-shared --enable-static --with-pic \
-        --with-openssl --with-zlib --without-libpsl --without-zstd --without-brotli \
-    && make "-j$(nproc)" \
-    && make install
+RUN cd "/build/curl-${CURL_VERSION}" && \
+    ./configure --prefix=/opt --disable-shared --enable-static --with-pic \
+        --with-openssl --with-zlib --without-libpsl --without-zstd --without-brotli && \
+    make "-j$(nproc)" && \
+    make install
 RUN mv "/build/opentelemetry-c-wrapper-${HAPROXY_OTEL_C_WRAPPER_VERSION}" /build/opentelemetry-c-wrapper
 RUN set -e; \
     cd "/build/opentelemetry-cpp-${OPENTELEMETRY_CPP_VERSION}"; \
@@ -145,8 +145,8 @@ RUN cmake --build /build/opentelemetry-cpp-${OPENTELEMETRY_CPP_VERSION}/build --
 RUN cmake --install /build/opentelemetry-cpp-${OPENTELEMETRY_CPP_VERSION}/build
 RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
-    apt-get update \
-    && apt-get install -y --no-install-recommends gawk
+    apt-get update && \
+    apt-get install -y --no-install-recommends gawk
 RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig:/usr/lib/pkgconfig cmake -S /build/opentelemetry-c-wrapper -B /build/opentelemetry-c-wrapper/build \
         -DCMAKE_INSTALL_PREFIX=/opt \
         -DOPENTELEMETRY_DIR=/opt \
@@ -169,9 +169,9 @@ RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
 WORKDIR /build
 RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
     --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
-    rm -f /etc/apt/apt.conf.d/docker-clean \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libssl-dev libpcre2-dev zlib1g-dev liblua5.4-dev libcrypt-dev libcap-dev pkgconf
+    rm -f /etc/apt/apt.conf.d/docker-clean && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends build-essential libssl-dev libpcre2-dev zlib1g-dev liblua5.4-dev libcrypt-dev libcap-dev pkgconf
 ADD ".cache/downloads/haproxy/haproxy-${HAPROXY_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/haproxy/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}.tar.gz" /build/
 COPY --from=otel-cpp /opt /opt
@@ -234,10 +234,10 @@ RUN --mount=type=cache,id=haproxy-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/sbin/haproxy"
 RUN file -b "${TARGET_PREFIX}/sbin/haproxy" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/haproxy" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
-    && test -n "$abi" \
-    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
-    && { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/haproxy" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
+    test -n "$abi" && \
+    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
+    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv
