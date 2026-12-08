@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_MINIMAL_VERSION
 ARG CENTOS_VERSION
@@ -8,9 +7,11 @@ ARG HARDENING_CFLAGS="-O2 -pipe -fPIC -fstack-protector-strong -fstack-clash-pro
 FROM ${GLIBC_BUILD_IMAGE} AS otel-base
 ARG TARGETARCH
 ARG BUILD_TARGET=haproxy
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential ca-certificates cmake git patch perl pkgconf python3 libssl-dev zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential ca-certificates cmake git patch perl pkgconf python3 libssl-dev zlib1g-dev
 
 FROM otel-base AS otel-abseil
 ARG ABSEIL_CPP_VERSION
@@ -69,6 +70,7 @@ RUN cmake --build /build/rapidyaml-build --parallel "$(nproc)"
 RUN cmake --install /build/rapidyaml-build
 
 FROM otel-base AS otel-cpp
+ARG TARGETARCH
 ARG HAPROXY_OTEL_C_WRAPPER_VERSION
 ARG OPENTELEMETRY_CPP_VERSION
 ARG OPENTELEMETRY_PROTO_VERSION
@@ -139,7 +141,10 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig cmake -S "/build/opentelemetry-cpp-${OPEN
         -DBUILD_TESTING=OFF
 RUN cmake --build /build/opentelemetry-cpp-${OPENTELEMETRY_CPP_VERSION}/build --parallel "$(nproc)"
 RUN cmake --install /build/opentelemetry-cpp-${OPENTELEMETRY_CPP_VERSION}/build
-RUN apt-get update && apt-get install -y --no-install-recommends gawk && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    apt-get update \
+    && apt-get install -y --no-install-recommends gawk
 RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig:/usr/lib/pkgconfig cmake -S /build/opentelemetry-c-wrapper -B /build/opentelemetry-c-wrapper/build \
         -DCMAKE_INSTALL_PREFIX=/opt \
         -DOPENTELEMETRY_DIR=/opt \
@@ -158,9 +163,11 @@ ARG HAPROXY_OTEL_ADDON_VERSION
 ARG TARGET_PREFIX
 
 WORKDIR /build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libssl-dev libpcre2-dev zlib1g-dev liblua5.4-dev libcrypt-dev libcap-dev pkgconf \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=haproxy-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=haproxy-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libssl-dev libpcre2-dev zlib1g-dev liblua5.4-dev libcrypt-dev libcap-dev pkgconf
 ADD ".cache/downloads/haproxy/haproxy-${HAPROXY_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/haproxy/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}.tar.gz" /build/
 COPY --from=otel-cpp /opt /opt

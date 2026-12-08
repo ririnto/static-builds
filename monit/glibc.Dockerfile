@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_MINIMAL_VERSION
 ARG CENTOS_VERSION
@@ -11,9 +10,11 @@ ARG MONIT_VERSION
 ARG TARGET_PREFIX
 
 WORKDIR /build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libssl-dev zlib1g-dev flex byacc \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=monit-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=monit-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential libssl-dev zlib1g-dev flex byacc
 ADD ".cache/downloads/monit/monit-${MONIT_VERSION}.tar.gz" /build/
 WORKDIR "/build/monit-${MONIT_VERSION}"
 RUN ./configure \

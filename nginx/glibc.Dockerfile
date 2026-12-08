@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_MINIMAL_VERSION
 ARG CENTOS_VERSION
@@ -14,9 +13,11 @@ ARG QUICKJS_VERSION
 ARG TARGET_PREFIX
 
 WORKDIR /build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential cmake pkgconf libatomic-ops-dev libssl-dev libpcre2-dev zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=nginx-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=nginx-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential cmake pkgconf libatomic-ops-dev libssl-dev libpcre2-dev zlib1g-dev
 ADD ".cache/downloads/nginx/nginx-${NGINX_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/nginx/nginx-module-vts-${NGINX_VTS_MODULE_VERSION}.tar.gz" "/build/nginx-${NGINX_VERSION}/"
 ADD ".cache/downloads/nginx/njs-${NJS_VERSION}.tar.gz" /build/

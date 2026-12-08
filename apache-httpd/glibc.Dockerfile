@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_MINIMAL_VERSION
 ARG CENTOS_VERSION
@@ -13,9 +12,11 @@ ARG APR_UTIL_VERSION
 ARG TARGET_PREFIX
 
 WORKDIR /build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential perl libssl-dev libnghttp2-dev libpcre2-dev zlib1g-dev libexpat1-dev libbrotli-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=apache-httpd-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=apache-httpd-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential perl libssl-dev libnghttp2-dev libpcre2-dev zlib1g-dev libexpat1-dev libbrotli-dev
 ADD ".cache/downloads/apache-httpd/httpd-${HTTPD_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/apache-httpd/apr-${APR_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/apache-httpd/apr-util-${APR_UTIL_VERSION}.tar.gz" /build/

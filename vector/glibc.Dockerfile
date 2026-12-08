@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG UBI10_MINIMAL_VERSION
 ARG CENTOS_VERSION
 ARG TARGET_PREFIX=/home/nobody
@@ -9,9 +8,11 @@ ARG TARGET_PREFIX
 ARG VECTOR_VERSION
 
 WORKDIR /build
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends clang cmake libclang-dev pkgconf protobuf-compiler \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=vector-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=vector-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends clang cmake libclang-dev pkgconf protobuf-compiler
 ADD "https://github.com/vectordotdev/vector/archive/refs/tags/v${VECTOR_VERSION}.tar.gz" /build/source.tar.gz
 RUN tar -xzf /build/source.tar.gz -C /build
 WORKDIR "/build/vector-${VECTOR_VERSION}"

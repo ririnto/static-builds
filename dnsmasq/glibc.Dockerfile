@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG ALPINE_VERSION
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_MINIMAL_VERSION
@@ -14,12 +13,14 @@ ARG ALPINE_323_IMAGE=scratch
 ARG ALPINE_324_IMAGE=scratch
 
 FROM ${GLIBC_BUILD_IMAGE} AS compile-glibc
+ARG TARGETARCH
 ARG DNSMASQ_VERSION
 WORKDIR /build
-RUN set -eu; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends build-essential strace; \
-    rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,id=dnsmasq-glibc-apt-archives-${TARGETARCH},sharing=locked,target=/var/cache/apt \
+    --mount=type=cache,id=dnsmasq-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
+    rm -f /etc/apt/apt.conf.d/docker-clean \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential strace
 ADD ".cache/downloads/dnsmasq/dnsmasq-${DNSMASQ_VERSION}.tar.gz" /build/
 WORKDIR "/build/dnsmasq-${DNSMASQ_VERSION}"
 RUN set -eu; \

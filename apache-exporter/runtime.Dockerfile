@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 ARG CENTOS_7_IMAGE
 ARG UBI_9_IMAGE
 ARG DEBIAN_9_IMAGE
