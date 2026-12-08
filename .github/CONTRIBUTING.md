@@ -23,8 +23,7 @@ GitLab Go jobs use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior
 The GitLab package component invokes GoReleaser, after the shared rootless Task driver completes without Docker-in-Docker.
 GitLab reuses signed APK downloads in its declared `APK_CACHE_DIR`, isolated by runner, while refreshing repository indexes on every job.
 The local contributor hooks run both check groups through `pnpm check`.
-The GitHub validation workflow runs on pull requests, pushes to `main`, and manual requests.
-Pushes to `main` can refresh the caches that later pull requests restore.
+The GitHub validation workflow runs on pull requests and manual requests.
 GitHub and GitLab run the following checks through `go tool task check-go`.
 GitLab completes these checks before generating its package pipeline.
 
