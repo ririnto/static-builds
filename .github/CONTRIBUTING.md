@@ -14,7 +14,7 @@ Use a GitHub Alert for an essential condition or caution.
 
 ### Contributor validation
 
-The [GitHub validation workflow](workflows/check.yml) runs Go-managed tooling checks on every pull request without building targets or publishing releases.
+The [GitHub validation workflow](workflows/check.yml) runs the Go and Node check groups in separate jobs without building targets or publishing releases.
 The separate [build validation workflow](workflows/validate-builds.yml) runs nonpublishing GoReleaser snapshots on build-relevant pull requests, using native amd64 for every metadata target and native arm64 for all except Vector's fixed x86_64 archive.
 Each matrix job downloads sources, builds and packages them in an isolated checkout and distribution directory, then uploads an architecture-named package without sharing release caches or credentials.
 GitLab starts branch child pipelines automatically and offers an optional manual build for each target.
@@ -22,9 +22,10 @@ GitLab tag releases run automatically.
 GitLab Go jobs use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior honoring the `go.mod` directive.
 The GitLab package component invokes GoReleaser, after the shared rootless Task driver completes without Docker-in-Docker.
 GitLab reuses signed APK downloads in its declared `APK_CACHE_DIR`, isolated by runner, while refreshing repository indexes on every job.
-Node, pnpm, and Java checks run through local contributor hooks.
-The GitHub validation workflow also supports manual runs.
-GitHub and GitLab run the following checks through `go tool task`.
+The local contributor hooks run both check groups through `pnpm check`.
+The GitHub validation workflow runs on pull requests, pushes to `main`, and manual requests.
+Pushes to `main` can refresh the caches that later pull requests restore.
+GitHub and GitLab run the following checks through `go tool task check-go`.
 GitLab completes these checks before generating its package pipeline.
 
 - Go module checks
@@ -224,5 +225,5 @@ The custom healthcheck module remains maintained production source.
 
 For build changes, run the nonpublishing GoReleaser snapshot command for each affected target and inspect its exported binaries, archive members, and checksum before creating release tags.
 The release workflows run on release tags or reusable workflow calls.
-The contributor check workflow runs on pull requests or manual requests with read-only repository access.
+The contributor check workflow uses read-only repository access.
 Do not create release tags to validate documentation changes.

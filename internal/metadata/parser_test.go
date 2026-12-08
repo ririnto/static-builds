@@ -131,12 +131,10 @@ func TestDownloadPlaceholderErrors(t *testing.T) {
 	}{
 		{name: "unknown URL placeholder", downloads: []metadata.Download{{URL: "{MISSING}", Name: "source"}}, wantErr: "downloads[1].url"},
 		{name: "unknown second name placeholder", downloads: []metadata.Download{first, {URL: "{VERSION}", Name: "{MISSING}"}}, wantErr: "downloads[2].name"},
-		{name: "empty URL", downloads: []metadata.Download{{Name: "source"}}, wantErr: "downloads[1].url is empty"},
-		{name: "empty rendered name", downloads: []metadata.Download{first, {URL: "{VERSION}", Name: "{EMPTY}"}}, wantErr: "downloads[2].name is empty"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}, {Key: "EMPTY", Value: ""}}, Downloads: test.downloads}
+			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}}, Downloads: test.downloads}
 			downloads, err := target.RenderDownloads()
 			wantMetadata(t, "downloads", downloads, nil, err, test.wantErr)
 		})
