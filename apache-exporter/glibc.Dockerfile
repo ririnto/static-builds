@@ -17,14 +17,13 @@ WORKDIR "/build/apache_exporter-${APACHE_EXPORTER_VERSION}"
 RUN mkdir -p ${TARGET_PREFIX}/bin
 RUN --mount=type=cache,id=apache-exporter-glibc-go-build-${TARGETARCH},sharing=locked,target=/root/.cache/go-build \
     --mount=type=cache,id=apache-exporter-glibc-go-modules-${TARGETARCH},sharing=locked,target=/go/pkg/mod \
-    CGO_ENABLED=1 GOOS=linux GOARCH=${TARGETARCH} \
-    go build -trimpath \
-        -ldflags "-linkmode=external -extldflags=-static -X github.com/prometheus/common/version.Version=${APACHE_EXPORTER_VERSION}" \
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
+    go build -tags netgo -trimpath \
+        -ldflags "-X github.com/prometheus/common/version.Version=${APACHE_EXPORTER_VERSION}" \
         -o ${TARGET_PREFIX}/bin/apache-exporter .
 
 FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
-ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG BUILD_TARGET=apache-exporter
 ARG TARGET_PREFIX
@@ -33,10 +32,6 @@ RUN --mount=type=cache,id=apache-exporter-glibc-dnf-${TARGETARCH},sharing=locked
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/apache-exporter"
 RUN file -b "${TARGET_PREFIX}/bin/apache-exporter" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/apache-exporter" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
-    test -n "$abi" && \
-    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
-    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/apache-exporter" --version

@@ -140,7 +140,6 @@
       "GLIBC_BUILD_IMAGE": "golang:1-trixie",
       "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
-      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "APACHE_EXPORTER_VERSION": "1.1.3"
     },
     "downloads": [
@@ -188,7 +187,6 @@
       "GLIBC_BUILD_IMAGE": "golang:1-trixie",
       "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
-      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "COREDNS_VERSION": "1.15.0"
     },
     "downloads": [
@@ -249,7 +247,6 @@
       "GLIBC_BUILD_IMAGE": "golang:1-trixie",
       "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
-      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NODE_EXPORTER_VERSION": "1.13.1"
     },
     "downloads": [

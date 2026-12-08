@@ -15,15 +15,14 @@ ADD ".cache/downloads/node-exporter/node-exporter-${NODE_EXPORTER_VERSION}.tar.g
 WORKDIR "/build/node_exporter-${NODE_EXPORTER_VERSION}"
 RUN --mount=type=cache,id=node-exporter-glibc-go-build-${TARGETARCH},sharing=locked,target=/root/.cache/go-build \
     --mount=type=cache,id=node-exporter-glibc-go-modules-${TARGETARCH},sharing=locked,target=/go/pkg/mod \
-    CGO_ENABLED=1 GOOS=linux GOARCH="${TARGETARCH}" GOTOOLCHAIN=local \
+    CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH}" GOTOOLCHAIN=local \
     go build -buildvcs=false -mod=readonly -trimpath \
-        -ldflags "-linkmode=external -extldflags=-static -X github.com/prometheus/common/version.Version=${NODE_EXPORTER_VERSION}" \
+        -ldflags "-X github.com/prometheus/common/version.Version=${NODE_EXPORTER_VERSION}" \
         -o "${TARGET_PREFIX}/bin/node_exporter" .
 RUN install -m 0644 LICENSE NOTICE "${TARGET_PREFIX}"
 
 FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
-ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG NODE_EXPORTER_VERSION
 ARG TARGET_PREFIX
@@ -32,10 +31,6 @@ RUN --mount=type=cache,id=node-exporter-glibc-dnf-${TARGETARCH},sharing=locked,t
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/node_exporter"
 RUN file -b "${TARGET_PREFIX}/bin/node_exporter" | grep '^ELF '
-RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/node_exporter" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') && \
-    test -n "$abi" && \
-    echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" && \
-    { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/node_exporter" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/node_exporter" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace -qq -e trace=execve "${TARGET_PREFIX}/bin/node_exporter" --version 2>&1 \

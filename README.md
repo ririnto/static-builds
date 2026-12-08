@@ -307,11 +307,11 @@ Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style
 
 Each target has a `glibc.Dockerfile` that builds and verifies a separate Linux image.
 C and C++ builds use the Debian glibc toolchain.
-Go builds use cgo and external static linking.
+Go targets use `CGO_ENABLED=0` in a Debian-based Go builder and do not link a C library.
 Vector builds from upstream Rust source for `linux/amd64`.
 The default build profiles and release contents remain unchanged.
 The glibc verifier rejects ELF files that require a dynamic loader or shared libraries.
-It also rejects a GNU ABI note above the configured Linux 3.10.0 baseline.
+Binaries linked against glibc must also declare a GNU ABI no newer than the configured Linux 3.10.0 baseline.
 Running on a CentOS 7 image checks its user space, not a CentOS 7 kernel.
 
 Select an explicit target.

@@ -16,7 +16,7 @@ RUN --mount=type=cache,id=monit-glibc-apt-archives-${TARGETARCH},sharing=locked,
     --mount=type=cache,id=monit-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get update && \
-    apt-get install -y --no-install-recommends build-essential libssl-dev libzstd-dev zlib1g-dev flex byacc
+    apt-get install -y --no-install-recommends build-essential libcrypt-dev libssl-dev libzstd-dev zlib1g-dev flex byacc
 ADD ".cache/downloads/monit/monit-${MONIT_VERSION}.tar.gz" /build/
 WORKDIR "/build/monit-${MONIT_VERSION}"
 RUN ./configure \
@@ -29,7 +29,7 @@ RUN find src -name '*.o' -not -path '*/.*' -exec ar rcs libsrc.a {} +
 RUN find libmonit/src -name '*.o' -not -path '*/.*' -exec ar rcs liblibmonit.a {} +
 RUN gcc -static-pie -o ${TARGET_PREFIX}/bin/monit \
         -Wl,--whole-archive libsrc.a liblibmonit.a -Wl,--no-whole-archive \
-        -lssl -lcrypto -lzstd -lz \
+        -lssl -lcrypto -lzstd -lz -lcrypt \
         -lpthread -lresolv -ldl -lm
 
 FROM ${UBI10_VERIFY_IMAGE} AS verify

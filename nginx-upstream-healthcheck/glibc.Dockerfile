@@ -62,7 +62,7 @@ RUN ./configure \
   "--add-module=ngx_http_upstream_healthcheck_module" \
   "--add-module=/build/njs-${NJS_VERSION}/nginx" \
   --with-cc-opt="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
-  --with-ld-opt="-L/usr/local/lib -static-pie -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed" \
+  --with-ld-opt="-L/usr/local/lib -static -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed" \
   --with-libatomic
 RUN make "-j$(nproc)"
 RUN make install
