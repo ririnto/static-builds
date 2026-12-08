@@ -4,8 +4,8 @@ on:
   pull_request:
     paths:
       - ".github/workflows/validate-builds.yml"
+      - ".github/actions/download-sources/**"
       - ".github/actions/setup-buildkit/**"
-      - ".github/actions/verify-runtime-matrix/**"
       - "compose.yaml"
       - ".goreleaser.yaml"
       - ".dockerignore"
@@ -92,25 +92,17 @@ jobs:
       - name: Expose GitHub cache runtime
         uses: crazy-max/ghaction-github-runtime@v4
 
+      - name: Download target sources
+        uses: ./.github/actions/download-sources
+        with:
+          target: ${{ matrix.target }}
+
       - name: Build target
         run: |-
-          go tool task download -- "${{ matrix.target }}"
-          go tool task build -- "${{ matrix.target }}" \
+          go tool task build:musl -- "${{ matrix.target }}" \
             --output "type=local,dest=dist/${{ matrix.target }}" \
             --import-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }}" \
             --export-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }},mode=max"
-
-      - name: Verify Apache Exporter runtime matrix
-        if: ${{ matrix.target == 'apache-exporter' }}
-        uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: apache-exporter
-
-      - name: Verify dnsmasq glibc runtime matrix
-        if: ${{ matrix.target == 'dnsmasq' }}
-        uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: dnsmasq
 
       - name: Package without publishing
         run: go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate

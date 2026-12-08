@@ -40,7 +40,7 @@ This target builds a static CoreDNS binary from source using Go.
 
 The output below is a historical snapshot, not verification of the version currently selected in [metadata.json](../metadata.json).
 The recorded version output identifies CoreDNS 1.14.1 on `linux/amd64` with Go 1.26.0.
-The [Dockerfile](Dockerfile) builds with `CGO_ENABLED=0` and `BUILDOPTS="-v -trimpath"` and checks the built artifact in its Dockerfile verify stage before export.
+The [Dockerfile](musl.Dockerfile) builds with `CGO_ENABLED=0` and `BUILDOPTS="-v -trimpath"` and checks the built artifact in its Dockerfile verify stage before export.
 
 The following details about the historical capture are unknown:
 

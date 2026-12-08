@@ -1,0 +1,95 @@
+name: glibc Build Validation
+
+on:
+  pull_request:
+    paths:
+      - "**/glibc.Dockerfile"
+      - ".github/workflows/validate-glibc.yml"
+      - ".github/actions/download-sources/**"
+      - ".github/actions/setup-buildkit/**"
+      - ".dockerignore"
+      - "Taskfile.yaml"
+      - "metadata.json"
+      - "go.mod"
+      - "go.sum"
+      - "cmd/**"
+      - "internal/**"
+      - "nginx-upstream-healthcheck/config/**"
+      - "nginx-upstream-healthcheck/ngx_http_upstream_healthcheck_module/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    name: Select metadata targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.matrix.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - id: matrix
+        run: echo "targets=$(jq -c 'keys' metadata.json)" >>"$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target }} with glibc (${{ matrix.arch }})
+    needs: matrix
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        target: ${{ fromJSON(needs.matrix.outputs.targets) }}
+        arch:
+          - amd64
+          - arm64
+        exclude:
+          - target: vector
+            arch: arm64
+    env:
+      BUILDKIT_PLATFORM: linux/${{ matrix.arch }}
+      BUILD_TARGET: ${{ matrix.target }}
+      CACHE_SCOPE: validation-glibc-${{ matrix.target }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - uses: ./.github/actions/setup-buildkit
+      - uses: crazy-max/ghaction-github-runtime@v4
+
+      - name: Download target sources
+        uses: ./.github/actions/download-sources
+        with:
+          target: ${{ matrix.target }}
+
+      - name: Build and verify glibc image
+        shell: bash
+        run: |-
+          go tool task build:glibc -- "$BUILD_TARGET" \
+            --output "type=oci,dest=$RUNNER_TEMP/glibc.oci.tar" \
+            --import-cache "type=gha,scope=$CACHE_SCOPE" \
+            --export-cache "type=gha,scope=$CACHE_SCOPE,mode=max"
+
+      - name: Upload glibc image
+        uses: actions/upload-artifact@v7
+        with:
+          name: glibc-${{ matrix.target }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/glibc.oci.tar
+          if-no-files-found: error
+          retention-days: 7

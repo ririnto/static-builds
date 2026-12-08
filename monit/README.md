@@ -61,7 +61,7 @@ Monit supports commands including:
 
 The output below is a historical snapshot, not verification of the version currently selected in [metadata.json](../metadata.json).
 The recorded version output identifies Monit 5.35.2 with SSL, IPv6, compression, and large-file support, without PAM.
-The [Dockerfile](Dockerfile) relinks the binary as static PIE and checks the built artifact in its Dockerfile verify stage before export.
+The [Dockerfile](musl.Dockerfile) relinks the binary as static PIE and checks the built artifact in its Dockerfile verify stage before export.
 
 The following details about the historical capture are unknown:
 

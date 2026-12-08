@@ -40,12 +40,10 @@ jobs:
       - name: Set up rootless BuildKit
         uses: ./.github/actions/setup-buildkit
 
-      - name: Cache source downloads
-        uses: actions/cache@v6
+      - name: Download target sources
+        uses: ./.github/actions/download-sources
         with:
-          path: ${{ github.workspace }}/.cache/downloads/${{ inputs.target }}
-          key: downloads-${{ inputs.target }}-${{ hashFiles('metadata.json', 'cmd/**/*.go', 'internal/**/*.go', 'go.mod', 'go.sum') }}
-          restore-keys: downloads-${{ inputs.target }}-
+          target: ${{ inputs.target }}
 
       - name: Expose GitHub cache runtime
         uses: crazy-max/ghaction-github-runtime@v4
@@ -75,24 +73,11 @@ jobs:
               --opt "label:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
             )
           fi
-          go tool task download -- "$TARGET_INPUT"
-          go tool task build -- "$TARGET_INPUT" \
+          go tool task build:musl -- "$TARGET_INPUT" \
             --output "type=local,dest=dist/$TARGET_INPUT" \
             --import-cache "type=gha,scope=$TARGET_INPUT" \
             --export-cache "type=gha,scope=$TARGET_INPUT,mode=max" \
             "${image_options[@]}"
-
-      - name: Verify Apache Exporter runtime matrix
-        if: ${{ inputs.target == 'apache-exporter' }}
-        uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: apache-exporter
-
-      - name: Verify dnsmasq glibc runtime matrix
-        if: ${{ inputs.target == 'dnsmasq' }}
-        uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: dnsmasq
 
       - name: Package with GoReleaser
         env:

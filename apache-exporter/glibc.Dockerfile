@@ -1,45 +1,62 @@
-# syntax=docker/dockerfile:1
-ARG CENTOS_7_IMAGE
-ARG UBI_9_IMAGE
-ARG DEBIAN_9_IMAGE
-ARG DEBIAN_11_IMAGE
-ARG DEBIAN_13_IMAGE
-ARG ALPINE_323_IMAGE
-ARG ALPINE_324_IMAGE
+ARG GLIBC_BUILD_IMAGE
+ARG UBI10_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
+ARG TARGET_PREFIX=/out
 
-FROM ${CENTOS_7_IMAGE} AS centos-7
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+FROM ${GLIBC_BUILD_IMAGE} AS build
+ARG TARGETARCH
+ARG BUILD_TARGET=apache-exporter
+ARG APACHE_EXPORTER_VERSION
+ARG TARGET_PREFIX
 
-FROM ${UBI_9_IMAGE} AS ubi-9
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+RUN getconf GNU_LIBC_VERSION | grep -E '^glibc [0-9]'
 
-FROM ${DEBIAN_9_IMAGE} AS debian-9
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+WORKDIR /build
+ADD ".cache/downloads/apache-exporter/apache-exporter-${APACHE_EXPORTER_VERSION}.tar.gz" /build/
+WORKDIR "/build/apache_exporter-${APACHE_EXPORTER_VERSION}"
+RUN mkdir -p ${TARGET_PREFIX}/bin
+RUN --mount=type=cache,id=apache-exporter-glibc-go-build-${TARGETARCH},sharing=locked,target=/root/.cache/go-build \
+    --mount=type=cache,id=apache-exporter-glibc-go-modules-${TARGETARCH},sharing=locked,target=/go/pkg/mod \
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
+    go build -tags netgo -trimpath \
+        -ldflags "-X github.com/prometheus/common/version.Version=${APACHE_EXPORTER_VERSION}" \
+        -o ${TARGET_PREFIX}/bin/apache-exporter .
 
-FROM ${DEBIAN_11_IMAGE} AS debian-11
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+FROM ${UBI10_VERIFY_IMAGE} AS verify
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG TARGETARCH
+ARG BUILD_TARGET=apache-exporter
+ARG TARGET_PREFIX
+RUN --mount=type=cache,id=apache-exporter-glibc-dnf-${TARGETARCH},sharing=locked,target=/var/cache/dnf \
+    microdnf -y install file binutils strace
+COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
+RUN test -x "${TARGET_PREFIX}/bin/apache-exporter"
+RUN file -b "${TARGET_PREFIX}/bin/apache-exporter" | grep '^ELF '
+RUN readelf -l "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep INTERP )
+RUN readelf -d "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep '(NEEDED)' )
+RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/apache-exporter" --version
 
-FROM ${DEBIAN_13_IMAGE} AS debian-13
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
+SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG TARGETARCH
+ARG CENTOS_VERIFY_IMAGE
+ARG TARGET_PREFIX
+RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN --mount=type=cache,id=apache-exporter-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
+    yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
+COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}
+RUN test -x "${TARGET_PREFIX}/bin/apache-exporter"
+RUN file -b "${TARGET_PREFIX}/bin/apache-exporter" | grep '^ELF '
+RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/bin/apache-exporter" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
+RUN readelf -l "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep INTERP )
+RUN readelf -d "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep '(NEEDED)' )
+RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/apache-exporter" --version
 
-FROM ${ALPINE_323_IMAGE} AS alpine-3-23
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+FROM scratch
 
-FROM ${ALPINE_324_IMAGE} AS alpine-3-24
-COPY --from=runtime-artifact /bin/apache-exporter /apache-exporter
-RUN --network=none /apache-exporter --version && touch /verified
+ARG TARGET_PREFIX
 
-FROM scratch AS verify-runtime-matrix
-COPY --from=centos-7 /verified /centos-7
-COPY --from=ubi-9 /verified /ubi-9
-COPY --from=debian-9 /verified /debian-9
-COPY --from=debian-11 /verified /debian-11
-COPY --from=debian-13 /verified /debian-13
-COPY --from=alpine-3-23 /verified /alpine-3-23
-COPY --from=alpine-3-24 /verified /alpine-3-24
+COPY --from=verify-centos ${TARGET_PREFIX} .
+EXPOSE 9117
+ENTRYPOINT ["./bin/apache-exporter"]

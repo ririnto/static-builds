@@ -13,7 +13,7 @@ Vector 0.61.0 defaults scheme-less Vector sink endpoints to HTTPS.
 
 ### Build Options (Explicit)
 
-- `vector/Dockerfile` unpacks the upstream `x86_64-unknown-linux-musl` release tarball.
+- `vector/musl.Dockerfile` unpacks the upstream `x86_64-unknown-linux-musl` release tarball.
 - The build installs the binary at `${TARGET_PREFIX}/bin/vector`.
 - The upstream release determines the available sources, transforms, and sinks.
 
@@ -30,7 +30,7 @@ Vector 0.61.0 defaults scheme-less Vector sink endpoints to HTTPS.
 
 ## Run the image
 
-The final image in the [Dockerfile](Dockerfile) starts from `scratch` and contains no Vector configuration or operating system CA bundle.
+The final image in the [Dockerfile](musl.Dockerfile) starts from `scratch` and contains no Vector configuration or operating system CA bundle.
 Mount a configuration file at `/etc/vector/vector.yaml`, the image's default configuration path.
 To use another path, mount the file at that path inside the container.
 Pass `--config` and that path after the image name, for example `--config /etc/vector/custom.yaml`.
@@ -68,7 +68,7 @@ docker run --rm \
 The output below is a historical snapshot, not verification of the version currently selected in [metadata.json](../metadata.json).
 The recorded version output identifies Vector 0.53.0 for `x86_64-unknown-linux-musl`, with reported revision `2b51b40` and timestamp `2026-01-27 21:46:39.386326724`.
 That timestamp is part of the binary's version report, not an established capture date.
-The [Dockerfile](Dockerfile) unpacks the upstream musl release binary and checks the binary in its Dockerfile verify stage before export.
+The [Dockerfile](musl.Dockerfile) unpacks the upstream musl release binary and checks the binary in its Dockerfile verify stage before export.
 
 The following details about the historical capture are unknown:
 

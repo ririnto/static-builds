@@ -62,7 +62,7 @@ Run `go tool task check:shfmt` from the repository root to check maintained shel
 
 The output below is a historical snapshot, not verification of the version currently selected in [metadata.json](../metadata.json).
 The recorded output identifies nginx 1.30.0 with nginx-module-vts 0.2.5 and the displayed static PIE configure flags.
-The [Dockerfile](Dockerfile) builds from source and checks the built artifact in its Dockerfile verify stage before export.
+The [Dockerfile](musl.Dockerfile) builds from source and checks the built artifact in its Dockerfile verify stage before export.
 
 The following details about the historical capture are unknown:
 

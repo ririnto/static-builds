@@ -27,8 +27,8 @@ The `wget` fallback also requires GNU Coreutils or BusyBox `timeout`, or GNU Cor
 Use a value of at least `0.001` seconds, with a dot as the decimal separator for fractional values.
 Target download URLs and build arguments come from [metadata.json](metadata.json).
 A clean build also requires builder network access to image registries and each target's package or language dependency repositories.
-For example, the [nginx Dockerfile](nginx/Dockerfile) installs Alpine build packages.
-The [CoreDNS Dockerfile](coredns/Dockerfile) also compiles Go code, which can require access to Go module sources.
+For example, the [nginx Dockerfile](nginx/musl.Dockerfile) installs Alpine build packages.
+The [CoreDNS Dockerfile](coredns/musl.Dockerfile) also compiles Go code, which can require access to Go module sources.
 
 Direct builds require a configured native Linux host with `rootlesskit`, `runc`, subordinate UID/GID mappings, and permission to create unprivileged user namespaces.
 Run them as a non-root user.
@@ -183,7 +183,7 @@ Build invocation examples:
 Each caller runs these commands in order:
 
 1. `go tool task download -- <target>` resolves and downloads sources.
-2. `go tool task build -- <target> <buildctl options>` builds from those sources.
+2. `go tool task build:musl -- <target> <buildctl options>` builds from those sources.
 3. `go tool task goreleaser -- <target> <arguments>` packages the exported files.
 Compose and CI configure the daemon command, native snapshotter, persistent state path, and runtime directory.
 BuildKit uses the repository context filtered by `.dockerignore`, including exclusions for lock and partial-download files.
@@ -199,7 +199,7 @@ The Task driver does not grant entitlements automatically.
 The build does not automatically configure a Linux VM or cross-platform emulation.
 A build always requires an explicit target argument.
 The nginx commands in this document are examples, not defaults.
-For low-level troubleshooting only, bypass GoReleaser with `go tool task build -- dnsmasq --output type=local,dest=dist/dnsmasq --progress=plain`.
+For low-level troubleshooting only, bypass GoReleaser with `go tool task build:musl -- dnsmasq --output type=local,dest=dist/dnsmasq --progress=plain`.
 This driver command accepts extra BuildKit client flags but does not select release files, archive them, generate checksums, or publish releases.
 Tool tasks also pass arguments through: `go tool task jsonnetfmt -- -i` formats the built-in pipeline file.
 `go tool task buildctl -- --help` exposes the same Go-managed BuildKit client used by the build task.
@@ -294,7 +294,8 @@ docker run --rm \
 |   +-- <target>/           # Direct Task build output
 +-- nginx/                  # nginx Dockerfile and scripting examples
 +-- <target>/               # Build target directory
-    +-- Dockerfile          # Multi-stage build definition
+    +-- musl.Dockerfile     # Default build definition
+    +-- glibc.Dockerfile    # glibc build definition
     +-- ...
 ```
 
@@ -302,14 +303,37 @@ docker run --rm \
 
 Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style, validation, commit bodies, issues, and pull requests.
 
+## glibc variants
+
+Each target has a `glibc.Dockerfile` that builds and verifies a separate Linux image.
+C and C++ builds use the Debian glibc toolchain.
+Go targets use `CGO_ENABLED=0` in a Debian-based Go builder and do not link a C library.
+Vector builds from upstream Rust source for `linux/amd64`.
+The default build profiles and release contents remain unchanged.
+The glibc verifier rejects ELF files that require a dynamic loader or shared libraries.
+Binaries linked against glibc must also declare a GNU ABI no newer than the configured Linux 3.10.0 baseline.
+Running on a CentOS 7 image checks its user space, not a CentOS 7 kernel.
+
+Select an explicit target.
+Run `download` before either build command to prepare the source archives listed in the manifest.
+The Dockerfiles read those archives from the target download directory.
+Package managers and language tools may still use the network to prepare build dependencies.
+
+```sh
+go tool task download -- dnsmasq
+go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
+```
+
+[glibc Build Validation](.github/workflows/validate-glibc.yml) uploads OCI image archives without publishing them.
+
 ## Developer Guide
 
 ### Dependency Updates
 
 `metadata.json` defines source versions and build image versions for every target.
-Each target's `env` declares `"UBI10_MINIMAL_VERSION": "10.3-1795002774"`.
-The Taskfile `build` task reads it with `go tool task manifest -- get-env <target>` and passes it to BuildKit as `--opt build-arg:UBI10_MINIMAL_VERSION=10.3-1795002774`.
-Each Dockerfile declares `ARG UBI10_MINIMAL_VERSION` and consumes the value in `FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify`.
+Each target's `env` declares its builder images and the `UBI10_VERIFY_IMAGE` and `CENTOS_VERIFY_IMAGE` verification images.
+`build:musl` and `build:glibc` read them through `go tool task manifest -- get-env <target>`.
+The Dockerfiles consume the image references as BuildKit arguments.
 The registry-implicit `redhat/ubi10-minimal` reference resolves through Docker Hub.
 Use the latest supported LTS release when upstream provides an LTS series.
 Use the supported stable release when upstream does not provide an LTS series.
@@ -357,7 +381,8 @@ Each target must follow this structure:
 
 ```text
 <target>/
-+-- Dockerfile        # Multi-stage build definition (required)
++-- musl.Dockerfile   # Default build definition
++-- glibc.Dockerfile  # glibc build definition
 +-- README.md         # Target-specific documentation (optional)
 ```
 
@@ -376,20 +401,20 @@ Each target must follow this structure:
          "bin/your-target"
        ],
        "env": {
-         "ALPINE_VERSION": "3.23.x",
+         "MUSL_BUILD_IMAGE": "alpine:3.23.x",
          "YOUR_TARGET_VERSION": "1.0.0"
        }
      }
    }
    ```
 
-3. Create Dockerfile: Implement a multi-stage build:
+3. Create `musl.Dockerfile`: Implement a multi-stage build:
 
    ```dockerfile
-   ARG ALPINE_VERSION
+   ARG MUSL_BUILD_IMAGE
 
    # Build stage
-   FROM alpine:${ALPINE_VERSION} AS build
+   FROM ${MUSL_BUILD_IMAGE} AS build
    ARG YOUR_TARGET_VERSION
    ADD ".cache/downloads/your-target/your-target-${YOUR_TARGET_VERSION}.tar.gz" /build/
    # ... build steps ...
@@ -478,11 +503,9 @@ Docker Desktop의 동일한 arm64 Linux 커널에서 정적 바이너리의 ELF�
 C 라이브러리별 빌드를 추가하는 대상은 해당 대상 디렉터리에 `musl.Dockerfile`과 `glibc.Dockerfile`을 둔다.
 빌드 명령, 워크플로 및 참조 경로에는 사용하는 Dockerfile 이름을 명시한다.
 배포판 버전별 검증은 같은 멀티스테이지 빌드에 배포판당 한 스테이지로 둔다.
-기존 빌드 설정은 `GO_VERSION=1`, `GOLANG_IMAGE_TAG=1-alpine`, `ALPINE_VERSION=3.23.8`, `UBI10_MINIMAL_VERSION=10.3-1795002774`를 유지한다.
+기존 기본 빌드의 이미지 태그는 그대로 유지하며, 이미지 참조는 `metadata.json`에서 관리한다.
 
 Apache Exporter는 [`musl.Dockerfile`](apache-exporter/musl.Dockerfile)에서 `CGO_ENABLED=0`으로 빌드한다.
-[`glibc.Dockerfile`](apache-exporter/glibc.Dockerfile)은 내보낸 같은 바이너리를 배포판별 스테이지에서 네트워크 없이 `--version`으로 실행한다.
-PR의 amd64 및 arm64 빌드와 태그의 amd64 빌드는 [검증 액션](.github/actions/verify-runtime-matrix/action.yml)의 7개 이미지에서 실행이 성공한 뒤 패키징한다.
 
 #### 후보와 빌드 결과
 
