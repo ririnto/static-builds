@@ -5,7 +5,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "debian:13.8",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NGINX_VERSION": "1.30.7",
@@ -39,7 +39,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "debian:13.8",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NGINX_VERSION": "1.30.7",
@@ -73,7 +73,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "debian:13.8",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "ABSEIL_CPP_VERSION": "20260817.0",
@@ -138,7 +138,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "golang:1-alpine",
       "GLIBC_BUILD_IMAGE": "golang:1-trixie",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "APACHE_EXPORTER_VERSION": "1.1.3"
@@ -157,7 +157,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "debian:13.8",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "HTTPD_VERSION": "2.4.71",
@@ -186,7 +186,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "golang:1-alpine",
       "GLIBC_BUILD_IMAGE": "golang:1-trixie",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "COREDNS_VERSION": "1.15.0"
@@ -205,18 +205,10 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "debian:13.8",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
-      "CENTOS_7_IMAGE": "centos:7.9.2009",
-      "UBI_9_IMAGE": "redhat/ubi9-minimal:9.9-1796072640",
-      "DEBIAN_9_IMAGE": "debian:9.13-slim",
-      "DEBIAN_11_IMAGE": "debian:11.11-slim",
-      "DEBIAN_13_IMAGE": "debian:13.8-slim",
-      "ALPINE_323_IMAGE": "alpine:3.23.8",
-      "ALPINE_324_IMAGE": "alpine:3.24.4",
-      "DNSMASQ_VERSION": "2.93",
-      "RUNTIME_IMAGE": "redhat/ubi10-minimal:10.3-1796082554"
+      "DNSMASQ_VERSION": "2.93"
     },
     "downloads": [
       {
@@ -232,7 +224,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "rust:1-trixie",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "VECTOR_VERSION": "0.62.0"
@@ -255,7 +247,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "golang:1-alpine",
       "GLIBC_BUILD_IMAGE": "golang:1-trixie",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NODE_EXPORTER_VERSION": "1.13.1"
@@ -274,7 +266,7 @@
     "env": {
       "MUSL_BUILD_IMAGE": "alpine:3.23.8",
       "GLIBC_BUILD_IMAGE": "debian:13.8",
-      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "MONIT_VERSION": "6.1.0"

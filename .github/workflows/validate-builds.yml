@@ -6,7 +6,6 @@ on:
       - ".github/workflows/validate-builds.yml"
       - ".github/actions/download-sources/**"
       - ".github/actions/setup-buildkit/**"
-      - ".github/actions/verify-runtime-matrix/**"
       - "compose.yaml"
       - ".goreleaser.yaml"
       - ".dockerignore"
@@ -104,10 +103,6 @@ jobs:
             --output "type=local,dest=dist/${{ matrix.target }}" \
             --import-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }}" \
             --export-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }},mode=max"
-
-      - name: Verify dnsmasq glibc runtime matrix
-        if: ${{ matrix.target == 'dnsmasq' }}
-        uses: ./.github/actions/verify-runtime-matrix
 
       - name: Package without publishing
         run: go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate

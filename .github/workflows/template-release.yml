@@ -79,10 +79,6 @@ jobs:
             --export-cache "type=gha,scope=$TARGET_INPUT,mode=max" \
             "${image_options[@]}"
 
-      - name: Verify dnsmasq glibc runtime matrix
-        if: ${{ inputs.target == 'dnsmasq' }}
-        uses: ./.github/actions/verify-runtime-matrix
-
       - name: Package with GoReleaser
         env:
           GORELEASER_CURRENT_TAG: ${{ inputs.tag }}

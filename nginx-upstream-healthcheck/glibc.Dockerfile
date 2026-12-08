@@ -1,5 +1,5 @@
 ARG GLIBC_BUILD_IMAGE
-ARG UBI_VERIFY_IMAGE
+ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
@@ -68,7 +68,7 @@ RUN make install
 RUN mkdir -p "${TARGET_PREFIX}/config/conf.d"
 COPY nginx-upstream-healthcheck/config/nginx.conf ${TARGET_PREFIX}/config/nginx.conf
 
-FROM ${UBI_VERIFY_IMAGE} AS verify
+FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH

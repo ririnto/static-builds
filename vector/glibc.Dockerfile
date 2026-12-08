@@ -1,5 +1,5 @@
 ARG GLIBC_BUILD_IMAGE
-ARG UBI_VERIFY_IMAGE
+ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
@@ -26,7 +26,7 @@ RUN --mount=type=cache,id=vector-glibc-cargo-registry-${TARGETARCH},sharing=lock
         --bin vector --no-default-features --features default-cmake \
     && install -D target/x86_64-unknown-linux-gnu/release/vector "${TARGET_PREFIX}/bin/vector"
 
-FROM ${UBI_VERIFY_IMAGE} AS verify
+FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH

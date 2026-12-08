@@ -331,7 +331,7 @@ go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
 ### Dependency Updates
 
 `metadata.json` defines source versions and build image versions for every target.
-Each target's `env` declares its builder and verifier images.
+Each target's `env` declares its builder images and the `UBI10_VERIFY_IMAGE` and `CENTOS_VERIFY_IMAGE` verification images.
 `build:musl` and `build:glibc` read them through `go tool task manifest -- get-env <target>`.
 The Dockerfiles consume the image references as BuildKit arguments.
 The registry-implicit `redhat/ubi10-minimal` reference resolves through Docker Hub.

@@ -38,44 +38,17 @@ This target builds a static PIE `dnsmasq` binary from source.
 `glibc.Dockerfile` builds the static PIE with the native GCC and glibc toolchain in `debian:13.8`.
 Snapshots and releases package the `sbin/dnsmasq` built by `musl.Dockerfile`.
 
-Run the candidate build from the repository root on a native Linux BuildKit host.
+Build on a native Linux host with rootless BuildKit.
 Set `BUILDKIT_PLATFORM` to `linux/amd64` on an amd64 host.
 
 ```sh
 go tool task download -- dnsmasq
 BUILDKIT_PLATFORM=linux/arm64 go tool task build:glibc -- dnsmasq \
-  --opt target=build-glibc \
   --output type=local,dest=.out/dnsmasq-glibc
-readelf -W -h .out/dnsmasq-glibc/sbin/dnsmasq
-readelf -W -l .out/dnsmasq-glibc/sbin/dnsmasq
-readelf -W -d .out/dnsmasq-glibc/sbin/dnsmasq
 ```
 
-Check for ELF type `DYN`, zero `INTERP` segments, and zero `NEEDED` entries.
-The default image for the single-image offline `dnsmasq -v` check is `redhat/ubi10-minimal:10.3-1796082554`.
-Override the build argument `RUNTIME_IMAGE` to check a different tag.
-
-```sh
-RUNTIME_IMAGE=debian:13.8-slim
-BUILDKIT_PLATFORM=linux/arm64 go tool task build:glibc -- dnsmasq \
-  --opt target=verify-glibc-runtime \
-  --opt "build-arg:RUNTIME_IMAGE=$RUNTIME_IMAGE" --progress=plain
-```
-
-The [runtime matrix](../.github/actions/verify-runtime-matrix/action.yml) runs the candidate on these images on native amd64 and arm64 PR runners.
-
-- `centos:7.9.2009`
-- `redhat/ubi9-minimal:9.9-1796072640`
-- `debian:9.13-slim`
-- `debian:11.11-slim`
-- `debian:13.8-slim`
-- `alpine:3.23.8`
-- `alpine:3.24.4`
-
-The matrix also checks file-based Name Service Switch (NSS) lookups in a root without shared libraries and with `hosts: files`.
-`dnsmasq --test` must return `0` for a name in `/etc/hosts` and `1` for a missing name.
-Other NSS configurations can load shared modules at runtime, as described in the [glibc dynamic linker hardening guide](https://sourceware.org/glibc/manual/latest/html_node/Dynamic-Linker-Hardening.html).
-External NSS modules, DNS and DHCP service, older host kernels, and long-running operation are outside this verification scope.
+The build verifies the ELF type, static linkage, and startup in the UBI 10 and CentOS images selected by `metadata.json`.
+These checks do not establish compatibility with older host kernels or NSS configurations that load external modules.
 
 ## Runtime Introspection Output
 

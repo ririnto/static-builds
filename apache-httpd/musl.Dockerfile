@@ -1,5 +1,5 @@
 ARG MUSL_BUILD_IMAGE
-ARG UBI_VERIFY_IMAGE
+ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
@@ -80,7 +80,7 @@ RUN ./configure \
 RUN make "-j$(nproc)"
 RUN make install
 
-FROM ${UBI_VERIFY_IMAGE} AS verify
+FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
 ARG BUILD_TARGET=apache-httpd

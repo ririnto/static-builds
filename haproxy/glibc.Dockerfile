@@ -1,5 +1,5 @@
 ARG GLIBC_BUILD_IMAGE
-ARG UBI_VERIFY_IMAGE
+ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 ARG HARDENING_CFLAGS="-O2 -pipe -fPIC -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -ftrivial-auto-var-init=zero"
@@ -223,7 +223,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
 RUN make install \
     PREFIX=${TARGET_PREFIX}
 
-FROM ${UBI_VERIFY_IMAGE} AS verify
+FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH

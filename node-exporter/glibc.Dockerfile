@@ -1,5 +1,5 @@
 ARG GLIBC_BUILD_IMAGE
-ARG UBI_VERIFY_IMAGE
+ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/out
 
@@ -21,7 +21,7 @@ RUN --mount=type=cache,id=node-exporter-glibc-go-build-${TARGETARCH},sharing=loc
         -o "${TARGET_PREFIX}/bin/node_exporter" .
 RUN install -m 0644 LICENSE NOTICE "${TARGET_PREFIX}"
 
-FROM ${UBI_VERIFY_IMAGE} AS verify
+FROM ${UBI10_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
