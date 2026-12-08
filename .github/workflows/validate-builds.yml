@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/validate-builds.yml"
+      - ".github/actions/download-sources/**"
       - ".github/actions/setup-buildkit/**"
       - ".github/actions/verify-runtime-matrix/**"
       - "compose.yaml"
@@ -92,9 +93,13 @@ jobs:
       - name: Expose GitHub cache runtime
         uses: crazy-max/ghaction-github-runtime@v4
 
+      - name: Download target sources
+        uses: ./.github/actions/download-sources
+        with:
+          target: ${{ matrix.target }}
+
       - name: Build target
         run: |-
-          go tool task download -- "${{ matrix.target }}"
           go tool task build:musl -- "${{ matrix.target }}" \
             --output "type=local,dest=dist/${{ matrix.target }}" \
             --import-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }}" \

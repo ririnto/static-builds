@@ -16,9 +16,15 @@ spec:
   when: $[[ inputs.run_policy ]]
   image: golang:alpine
   cache:
-    key: "apk-golang-alpine-$[[ inputs.target ]]-${CI_RUNNER_ID}"
-    paths:
-      - "$APK_CACHE_DIR/*.apk"
+    - key: "apk-golang-alpine-$[[ inputs.target ]]-${CI_RUNNER_ID}"
+      paths:
+        - "$APK_CACHE_DIR/*.apk"
+    - key:
+        files:
+          - metadata.json
+        prefix: "downloads-$[[ inputs.target ]]"
+      paths:
+        - ".cache/downloads/$[[ inputs.target ]]/"
   variables:
     APK_CACHE_DIR: .cache/apk
     TARGET_INPUT: "$[[ inputs.target ]]"

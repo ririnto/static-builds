@@ -5,6 +5,7 @@ on:
     paths:
       - "**/glibc.Dockerfile"
       - ".github/workflows/validate-glibc.yml"
+      - ".github/actions/download-sources/**"
       - ".github/actions/setup-buildkit/**"
       - ".dockerignore"
       - "Taskfile.yaml"
@@ -69,6 +70,11 @@ jobs:
 
       - uses: ./.github/actions/setup-buildkit
       - uses: crazy-max/ghaction-github-runtime@v4
+
+      - name: Download target sources
+        uses: ./.github/actions/download-sources
+        with:
+          target: ${{ matrix.target }}
 
       - name: Build and verify glibc image
         shell: bash

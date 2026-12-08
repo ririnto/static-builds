@@ -87,8 +87,7 @@ COPY --from=otel-abseil /opt /opt
 COPY --from=otel-protobuf /opt /opt
 COPY --from=otel-rapidyaml /opt /opt
 ARG CURL_VERSION
-ADD "https://curl.se/download/curl-${CURL_VERSION}.tar.gz" /build/curl.tar.gz
-RUN tar -xzf /build/curl.tar.gz -C /build
+ADD ".cache/downloads/haproxy/curl-${CURL_VERSION}.tar.gz" /build/
 RUN cd "/build/curl-${CURL_VERSION}" \
     && ./configure --prefix=/opt --disable-shared --enable-static --with-pic \
         --with-openssl --with-zlib --without-libpsl --without-zstd --without-brotli \

@@ -90,6 +90,10 @@
     },
     "downloads": [
       {
+        "url": "https://curl.se/download/curl-{CURL_VERSION}.tar.gz",
+        "name": "curl-{CURL_VERSION}.tar.gz"
+      },
+      {
         "url": "https://www.haproxy.org/download/{HAPROXY_VERSION_SERIES}/src/haproxy-{HAPROXY_VERSION}.tar.gz",
         "name": "haproxy-{HAPROXY_VERSION}.tar.gz"
       },
@@ -234,6 +238,10 @@
       "VECTOR_VERSION": "0.62.0"
     },
     "downloads": [
+      {
+        "url": "https://github.com/vectordotdev/vector/archive/refs/tags/v{VECTOR_VERSION}.tar.gz",
+        "name": "vector-{VECTOR_VERSION}-source.tar.gz"
+      },
       {
         "url": "https://github.com/vectordotdev/vector/releases/download/v{VECTOR_VERSION}/vector-{VECTOR_VERSION}-x86_64-unknown-linux-musl.tar.gz",
         "name": "vector-{VECTOR_VERSION}-x86_64-unknown-linux-musl.tar.gz"

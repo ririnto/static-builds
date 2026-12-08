@@ -1,0 +1,23 @@
+name: Download target sources
+description: Restore previously downloaded archives and prepare the build context
+
+inputs:
+  target:
+    description: Target name in metadata.json
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Cache source downloads
+      uses: actions/cache@v6
+      with:
+        path: ${{ github.workspace }}/.cache/downloads/${{ inputs.target }}
+        key: downloads-${{ inputs.target }}-${{ hashFiles('metadata.json', 'cmd/**/*.go', 'internal/**/*.go', 'go.mod', 'go.sum') }}
+        restore-keys: downloads-${{ inputs.target }}-
+
+    - name: Download sources
+      shell: bash
+      env:
+        BUILD_TARGET: ${{ inputs.target }}
+      run: go tool task download -- "$BUILD_TARGET"

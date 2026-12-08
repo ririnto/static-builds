@@ -16,8 +16,7 @@ RUN --mount=type=cache,id=vector-glibc-apt-archives-${TARGETARCH},sharing=locked
     rm -f /etc/apt/apt.conf.d/docker-clean \
     && apt-get update \
     && apt-get install -y --no-install-recommends clang cmake libclang-dev pkgconf protobuf-compiler
-ADD "https://github.com/vectordotdev/vector/archive/refs/tags/v${VECTOR_VERSION}.tar.gz" /build/source.tar.gz
-RUN tar -xzf /build/source.tar.gz -C /build
+ADD ".cache/downloads/vector/vector-${VECTOR_VERSION}-source.tar.gz" /build/
 WORKDIR "/build/vector-${VECTOR_VERSION}"
 RUN --mount=type=cache,id=vector-glibc-cargo-registry-${TARGETARCH},sharing=locked,target=/usr/local/cargo/registry \
     --mount=type=cache,id=vector-glibc-cargo-git-${TARGETARCH},sharing=locked,target=/usr/local/cargo/git \
