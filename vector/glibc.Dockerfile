@@ -1,8 +1,9 @@
-ARG UBI10_MINIMAL_VERSION
-ARG CENTOS_VERSION
+ARG GLIBC_BUILD_IMAGE
+ARG UBI_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
-FROM rust:1-trixie AS build
+FROM ${GLIBC_BUILD_IMAGE} AS build
 ARG TARGETARCH
 ARG TARGET_PREFIX
 ARG VECTOR_VERSION
@@ -26,8 +27,9 @@ RUN --mount=type=cache,id=vector-glibc-cargo-registry-${TARGETARCH},sharing=lock
         --bin vector --no-default-features --features default-cmake \
     && install -D target/x86_64-unknown-linux-gnu/release/vector "${TARGET_PREFIX}/bin/vector"
 
-FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+FROM ${UBI_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG BUILD_TARGET=vector
 ARG TARGET_PREFIX
@@ -38,19 +40,22 @@ COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test "$TARGETARCH" = amd64
 RUN test -x "${TARGET_PREFIX}/bin/vector"
 RUN file -b "${TARGET_PREFIX}/bin/vector" | grep '^ELF '
-RUN readelf -nW "${TARGET_PREFIX}/bin/vector" | grep -F NT_GNU_ABI_TAG
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/vector" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
+    && test -n "$abi" \
+    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
+    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/vector" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/vector" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/vector" --version
 RUN "${TARGET_PREFIX}/bin/vector" list
 
-FROM centos:${CENTOS_VERSION} AS verify-centos
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERSION
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=vector-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
 COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}

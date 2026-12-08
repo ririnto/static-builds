@@ -25,7 +25,6 @@ This target builds the upstream Apache Exporter source into a statically linked 
 On macOS and Windows, follow the [local Compose build instructions](../README.md#local-container-builds) with `apache-exporter` as the target.
 The exported binary is a Linux executable.
 Run the `--version` command in a Linux environment that can execute the architecture selected by `BUILDKIT_PLATFORM`.
-The PR and tag release workflows use `runtime.Dockerfile` to run the exported default binary offline across the [runtime matrix](../.github/actions/verify-runtime-matrix/action.yml) before packaging it.
 
 On a [configured native Linux host](../README.md#prerequisites), build a nonpublishing snapshot as a non-root user and check the version.
 

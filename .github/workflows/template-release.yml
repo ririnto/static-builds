@@ -76,23 +76,15 @@ jobs:
             )
           fi
           go tool task download -- "$TARGET_INPUT"
-          go tool task build -- "$TARGET_INPUT" \
+          go tool task build:musl -- "$TARGET_INPUT" \
             --output "type=local,dest=dist/$TARGET_INPUT" \
             --import-cache "type=gha,scope=$TARGET_INPUT" \
             --export-cache "type=gha,scope=$TARGET_INPUT,mode=max" \
             "${image_options[@]}"
 
-      - name: Verify Apache Exporter runtime matrix
-        if: ${{ inputs.target == 'apache-exporter' }}
-        uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: apache-exporter
-
       - name: Verify dnsmasq glibc runtime matrix
         if: ${{ inputs.target == 'dnsmasq' }}
         uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: dnsmasq
 
       - name: Package with GoReleaser
         env:

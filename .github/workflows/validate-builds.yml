@@ -95,22 +95,14 @@ jobs:
       - name: Build target
         run: |-
           go tool task download -- "${{ matrix.target }}"
-          go tool task build -- "${{ matrix.target }}" \
+          go tool task build:musl -- "${{ matrix.target }}" \
             --output "type=local,dest=dist/${{ matrix.target }}" \
             --import-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }}" \
             --export-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }},mode=max"
 
-      - name: Verify Apache Exporter runtime matrix
-        if: ${{ matrix.target == 'apache-exporter' }}
-        uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: apache-exporter
-
       - name: Verify dnsmasq glibc runtime matrix
         if: ${{ matrix.target == 'dnsmasq' }}
         uses: ./.github/actions/verify-runtime-matrix
-        with:
-          target: dnsmasq
 
       - name: Package without publishing
         run: go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate

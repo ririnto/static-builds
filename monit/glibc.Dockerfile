@@ -1,6 +1,6 @@
 ARG GLIBC_BUILD_IMAGE
-ARG UBI10_MINIMAL_VERSION
-ARG CENTOS_VERSION
+ARG UBI_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
 FROM ${GLIBC_BUILD_IMAGE} AS build
@@ -32,8 +32,9 @@ RUN gcc -static-pie -o ${TARGET_PREFIX}/bin/monit \
         -lssl -lcrypto -lz \
         -lpthread -lresolv -ldl -lm
 
-FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+FROM ${UBI_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG BUILD_TARGET=monit
 ARG TARGET_PREFIX
@@ -42,18 +43,21 @@ RUN --mount=type=cache,id=monit-glibc-dnf-${TARGETARCH},sharing=locked,target=/v
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/monit"
 RUN file -b "${TARGET_PREFIX}/bin/monit" | grep '^ELF '
-RUN readelf -nW "${TARGET_PREFIX}/bin/monit" | grep -F NT_GNU_ABI_TAG
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/monit" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
+    && test -n "$abi" \
+    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
+    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/monit" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/monit" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/monit" -V
 
-FROM centos:${CENTOS_VERSION} AS verify-centos
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERSION
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=monit-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
 COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}

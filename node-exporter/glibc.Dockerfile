@@ -1,9 +1,9 @@
-ARG GO_VERSION
-ARG UBI10_MINIMAL_VERSION
-ARG CENTOS_VERSION
+ARG GLIBC_BUILD_IMAGE
+ARG UBI_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/out
 
-FROM golang:${GO_VERSION}-trixie AS build
+FROM ${GLIBC_BUILD_IMAGE} AS build
 ARG TARGETARCH
 ARG NODE_EXPORTER_VERSION
 ARG TARGET_PREFIX
@@ -21,8 +21,9 @@ RUN --mount=type=cache,id=node-exporter-glibc-go-build-${TARGETARCH},sharing=loc
         -o "${TARGET_PREFIX}/bin/node_exporter" .
 RUN install -m 0644 LICENSE NOTICE "${TARGET_PREFIX}"
 
-FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+FROM ${UBI_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG NODE_EXPORTER_VERSION
 ARG TARGET_PREFIX
@@ -31,20 +32,23 @@ RUN --mount=type=cache,id=node-exporter-glibc-dnf-${TARGETARCH},sharing=locked,t
 COPY --from=build ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/node_exporter"
 RUN file -b "${TARGET_PREFIX}/bin/node_exporter" | grep '^ELF '
-RUN readelf -nW "${TARGET_PREFIX}/bin/node_exporter" | grep -F NT_GNU_ABI_TAG
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/node_exporter" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
+    && test -n "$abi" \
+    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
+    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/bin/node_exporter" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/node_exporter" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace -qq -e trace=execve "${TARGET_PREFIX}/bin/node_exporter" --version 2>&1 \
     | grep -F "node_exporter, version ${NODE_EXPORTER_VERSION} "
 
-FROM centos:${CENTOS_VERSION} AS verify-centos
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERSION
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX
 ARG NODE_EXPORTER_VERSION
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=node-exporter-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
 COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}

@@ -1,9 +1,9 @@
-ARG GO_VERSION
-ARG UBI10_MINIMAL_VERSION
-ARG CENTOS_VERSION
+ARG GLIBC_BUILD_IMAGE
+ARG UBI_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
-FROM golang:${GO_VERSION}-trixie AS build
+FROM ${GLIBC_BUILD_IMAGE} AS build
 ARG TARGETARCH
 ARG BUILD_TARGET=coredns
 ARG COREDNS_VERSION
@@ -22,8 +22,9 @@ RUN --mount=type=cache,id=coredns-glibc-go-build-${TARGETARCH},sharing=locked,ta
         BUILDOPTS="-v -trimpath" \
         STRIP_FLAGS="-s -w -linkmode=external -extldflags=-static"
 
-FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+FROM ${UBI_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG BUILD_TARGET=coredns
 ARG COREDNS_VERSION
@@ -33,19 +34,22 @@ RUN --mount=type=cache,id=coredns-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build /build/coredns-${COREDNS_VERSION}/coredns ${TARGET_PREFIX}/coredns
 RUN test -x "${TARGET_PREFIX}/coredns"
 RUN file -b "${TARGET_PREFIX}/coredns" | grep '^ELF '
-RUN readelf -nW "${TARGET_PREFIX}/coredns" | grep -F NT_GNU_ABI_TAG
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/coredns" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
+    && test -n "$abi" \
+    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
+    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/coredns" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/coredns" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/coredns" -version
 RUN "${TARGET_PREFIX}/coredns" -plugins
 
-FROM centos:${CENTOS_VERSION} AS verify-centos
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERSION
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=coredns-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
 COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}

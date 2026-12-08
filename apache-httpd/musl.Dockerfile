@@ -1,9 +1,9 @@
-ARG ALPINE_VERSION
-ARG UBI10_MINIMAL_VERSION
-ARG CENTOS_VERSION
+ARG MUSL_BUILD_IMAGE
+ARG UBI_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
-FROM alpine:${ALPINE_VERSION} AS build
+FROM ${MUSL_BUILD_IMAGE} AS build
 ARG TARGETARCH
 ARG BUILD_TARGET=apache-httpd
 ARG HTTPD_VERSION
@@ -80,7 +80,7 @@ RUN ./configure \
 RUN make "-j$(nproc)"
 RUN make install
 
-FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+FROM ${UBI_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
 ARG BUILD_TARGET=apache-httpd
@@ -102,13 +102,13 @@ RUN "${TARGET_PREFIX}/bin/httpd" -M
 RUN echo "daemon:x:2:" > /etc/group
 RUN echo "daemon:x:2:2:daemon:/home/nobody:/sbin/nologin" > /etc/passwd
 
-FROM centos:${CENTOS_VERSION} AS verify-centos
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERSION
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=apache-httpd-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
 COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}

@@ -3,11 +3,13 @@
     "tag_prefix": "nginx",
     "release_files": ["sbin/nginx"],
     "env": {
-      "ALPINE_VERSION": "3.23.8",
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "debian:13.8",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NGINX_VERSION": "1.30.7",
       "NGINX_VTS_MODULE_VERSION": "0.2.7",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774",
       "NJS_VERSION": "1.0.2",
       "QUICKJS_VERSION": "0.18.0"
     },
@@ -35,11 +37,13 @@
     "tag_prefix": "nginx-upstream-healthcheck",
     "release_files": ["sbin/nginx"],
     "env": {
-      "ALPINE_VERSION": "3.23.8",
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "debian:13.8",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NGINX_VERSION": "1.30.7",
       "NGINX_VTS_MODULE_VERSION": "0.2.7",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774",
       "NJS_VERSION": "1.0.2",
       "QUICKJS_VERSION": "0.18.0"
     },
@@ -67,8 +71,12 @@
     "tag_prefix": "haproxy",
     "release_files": ["sbin/haproxy"],
     "env": {
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "debian:13.8",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "ABSEIL_CPP_VERSION": "20260817.0",
-      "ALPINE_VERSION": "3.23.8",
       "HAPROXY_OTEL_ADDON_VERSION": "2.3.0",
       "HAPROXY_OTEL_C_WRAPPER_VERSION": "3.4.0",
       "CURL_VERSION": "8.23.0",
@@ -78,9 +86,7 @@
       "OPENTELEMETRY_CPP_VERSION": "1.30.0",
       "OPENTELEMETRY_PROTO_VERSION": "1.11.1",
       "PROTOBUF_VERSION": "36.2",
-      "RAPIDYAML_VERSION": "0.16.0",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774"
+      "RAPIDYAML_VERSION": "0.16.0"
     },
     "downloads": [
       {
@@ -126,10 +132,12 @@
     "tag_prefix": "apache-exporter",
     "release_files": ["bin/apache-exporter"],
     "env": {
-      "GO_VERSION": "1",
-      "APACHE_EXPORTER_VERSION": "1.1.3",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774"
+      "MUSL_BUILD_IMAGE": "golang:1-alpine",
+      "GLIBC_BUILD_IMAGE": "golang:1-trixie",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
+      "APACHE_EXPORTER_VERSION": "1.1.3"
     },
     "downloads": [
       {
@@ -143,9 +151,11 @@
     "tag_prefix": "httpd",
     "release_files": ["bin/httpd", "bin/rotatelogs"],
     "env": {
-      "ALPINE_VERSION": "3.23.8",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774",
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "debian:13.8",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "HTTPD_VERSION": "2.4.71",
       "APR_VERSION": "1.7.6",
       "APR_UTIL_VERSION": "1.6.6"
@@ -170,10 +180,12 @@
     "tag_prefix": "coredns",
     "release_files": ["coredns"],
     "env": {
-      "GO_VERSION": "1",
-      "COREDNS_VERSION": "1.15.0",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774"
+      "MUSL_BUILD_IMAGE": "golang:1-alpine",
+      "GLIBC_BUILD_IMAGE": "golang:1-trixie",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
+      "COREDNS_VERSION": "1.15.0"
     },
     "downloads": [
       {
@@ -187,10 +199,19 @@
     "tag_prefix": "dnsmasq",
     "release_files": ["sbin/dnsmasq"],
     "env": {
-      "ALPINE_VERSION": "3.23.8",
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "debian:13.8",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
+      "CENTOS_7_IMAGE": "centos:7.9.2009",
+      "UBI_9_IMAGE": "redhat/ubi9-minimal:9.9-1796072640",
+      "DEBIAN_9_IMAGE": "debian:9.13-slim",
+      "DEBIAN_11_IMAGE": "debian:11.11-slim",
+      "DEBIAN_13_IMAGE": "debian:13.8-slim",
+      "ALPINE_323_IMAGE": "alpine:3.23.8",
+      "ALPINE_324_IMAGE": "alpine:3.24.4",
       "DNSMASQ_VERSION": "2.93",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774",
       "RUNTIME_IMAGE": "redhat/ubi10-minimal:10.3-1796082554"
     },
     "downloads": [
@@ -205,10 +226,12 @@
     "tag_prefix": "vector",
     "release_files": ["bin/vector"],
     "env": {
-      "ALPINE_VERSION": "3.23.8",
-      "VECTOR_VERSION": "0.62.0",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774"
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "rust:1-trixie",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
+      "VECTOR_VERSION": "0.62.0"
     },
     "downloads": [
       {
@@ -222,10 +245,12 @@
     "tag_prefix": "node-exporter",
     "release_files": ["bin/node_exporter", "LICENSE", "NOTICE"],
     "env": {
-      "GO_VERSION": "1",
-      "NODE_EXPORTER_VERSION": "1.13.1",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774"
+      "MUSL_BUILD_IMAGE": "golang:1-alpine",
+      "GLIBC_BUILD_IMAGE": "golang:1-trixie",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
+      "NODE_EXPORTER_VERSION": "1.13.1"
     },
     "downloads": [
       {
@@ -239,10 +264,12 @@
     "tag_prefix": "monit",
     "release_files": ["bin/monit"],
     "env": {
-      "ALPINE_VERSION": "3.23.8",
-      "MONIT_VERSION": "6.1.0",
-      "CENTOS_VERSION": "7.9.2009",
-      "UBI10_MINIMAL_VERSION": "10.3-1795002774"
+      "MUSL_BUILD_IMAGE": "alpine:3.23.8",
+      "GLIBC_BUILD_IMAGE": "debian:13.8",
+      "UBI_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
+      "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
+      "GLIBC_MAX_LINUX_ABI": "3.10.0",
+      "MONIT_VERSION": "6.1.0"
     },
     "downloads": [
       {

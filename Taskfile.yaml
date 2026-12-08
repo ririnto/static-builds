@@ -9,11 +9,10 @@ tasks:
       - "{{.TASK_EXE | shellQuote}} --list"
 
   build:
-    desc: Run rootless BuildKit (-- <target> [buildctl args...])
+    internal: true
     vars:
       METADATA_ENV:
         sh: go tool task manifest -- get-env {{index .CLI_ARGS_LIST 0 | shellQuote}}
-      DOCKERFILE: '{{if eq (index .CLI_ARGS_LIST 0) "apache-exporter" "dnsmasq"}}musl.Dockerfile{{else}}Dockerfile{{end}}'
     cmds:
       - |-
         sh "$(go list -find -f '{{"{{.Module.Dir}}"}}' github.com/moby/buildkit/cmd/buildctl)/examples/buildctl-daemonless/buildctl-daemonless.sh" build \
@@ -24,17 +23,30 @@ tasks:
           --opt "platform=${BUILDKIT_PLATFORM:-linux/amd64}" \
           {{range reverse (splitList "\n" .METADATA_ENV)}}--opt {{printf "build-arg:%s" . | shellQuote}} {{end}}{{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
 
+  build:musl:
+    desc: Build the default variant (-- <target> [buildctl args...])
+    cmds:
+      - task: build
+        vars:
+          CLI_ARGS_LIST:
+            ref: .CLI_ARGS_LIST
+          DOCKERFILE: musl.Dockerfile
+
   snapshot:
     desc: Download, build, and package without publishing (-- <target> [buildctl args...])
     cmds:
       - go tool task download -- {{index .CLI_ARGS_LIST 0 | shellQuote}}
-      - go tool task build -- {{index .CLI_ARGS_LIST 0 | shellQuote}} --output {{printf "type=local,dest=dist/%s" (index .CLI_ARGS_LIST 0) | shellQuote}} {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
+      - go tool task build:musl -- {{index .CLI_ARGS_LIST 0 | shellQuote}} --output {{printf "type=local,dest=dist/%s" (index .CLI_ARGS_LIST 0) | shellQuote}} {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
       - go tool task goreleaser -- {{index .CLI_ARGS_LIST 0 | shellQuote}} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
 
   build:glibc:
     desc: Build a static glibc variant (-- <target> [buildctl args...])
     cmds:
-      - go tool task build -- {{index .CLI_ARGS_LIST 0 | shellQuote}} --opt filename=glibc.Dockerfile --opt build-arg:GLIBC_BUILD_IMAGE=debian:13.8 {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
+      - task: build
+        vars:
+          CLI_ARGS_LIST:
+            ref: .CLI_ARGS_LIST
+          DOCKERFILE: glibc.Dockerfile
 
   buildctl:
     desc: Run the BuildKit client

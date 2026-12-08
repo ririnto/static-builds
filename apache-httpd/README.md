@@ -65,7 +65,7 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
 The output below is a historical snapshot, not verification of the version currently selected in [metadata.json](../metadata.json).
 The recorded output identifies Apache HTTPd 2.4.66 with APR 1.7.6, APR-UTIL 1.6.3, PCRE 10.47, and the event MPM.
 The displayed `Server built` value is a binary build timestamp, not a capture date.
-The [Dockerfile](Dockerfile) builds static PIE and checks the built artifact in its Dockerfile verify stage before export.
+The [Dockerfile](musl.Dockerfile) builds static PIE and checks the built artifact in its Dockerfile verify stage before export.
 
 The following details about the historical capture are unknown:
 

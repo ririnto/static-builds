@@ -43,7 +43,7 @@ spec:
     - chown -R user:user /run/user/1000 /home/user "$CI_PROJECT_DIR"
   script:
     - su-exec user go tool task download -- "$TARGET_INPUT"
-    - su-exec user go tool task build -- "$TARGET_INPUT" --output "type=local,dest=dist/$TARGET_INPUT" --import-cache "type=local,src=.cache/$TARGET_INPUT" --export-cache "type=local,dest=.cache/$TARGET_INPUT,mode=max"
+    - su-exec user go tool task build:musl -- "$TARGET_INPUT" --output "type=local,dest=dist/$TARGET_INPUT" --import-cache "type=local,src=.cache/$TARGET_INPUT" --export-cache "type=local,dest=.cache/$TARGET_INPUT,mode=max"
     - su-exec user go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --snapshot --skip=publish,validate
   artifacts:
     paths:

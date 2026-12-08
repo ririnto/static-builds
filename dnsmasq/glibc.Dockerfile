@@ -1,7 +1,7 @@
-ARG ALPINE_VERSION
+ARG MUSL_BUILD_IMAGE
 ARG GLIBC_BUILD_IMAGE
-ARG UBI10_MINIMAL_VERSION
-ARG CENTOS_VERSION
+ARG UBI_VERIFY_IMAGE
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 ARG RUNTIME_IMAGE=scratch
 ARG CENTOS_7_IMAGE=scratch
@@ -47,7 +47,7 @@ RUN --network=none set -eu; \
 FROM scratch AS build-glibc
 COPY --from=compile-glibc /out/sbin/dnsmasq /sbin/dnsmasq
 
-FROM alpine:${ALPINE_VERSION} AS verify-glibc-nss
+FROM ${MUSL_BUILD_IMAGE} AS verify-glibc-nss
 COPY --from=build-glibc /sbin/dnsmasq /proof/dnsmasq
 RUN --network=none set -eu; \
     mkdir -p /proof/etc /proof/dev; \
@@ -105,8 +105,9 @@ COPY --from=debian-13 /verified /debian-13
 COPY --from=alpine-3-23 /verified /alpine-3-23
 COPY --from=alpine-3-24 /verified /alpine-3-24
 
-FROM redhat/ubi10-minimal:${UBI10_MINIMAL_VERSION} AS verify
+FROM ${UBI_VERIFY_IMAGE} AS verify
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
+ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
 ARG BUILD_TARGET=dnsmasq
 ARG TARGET_PREFIX
@@ -115,20 +116,23 @@ RUN --mount=type=cache,id=dnsmasq-glibc-dnf-${TARGETARCH},sharing=locked,target=
 COPY --from=build-glibc /sbin/ ${TARGET_PREFIX}/sbin/
 RUN test -x "${TARGET_PREFIX}/sbin/dnsmasq"
 RUN file -b "${TARGET_PREFIX}/sbin/dnsmasq" | grep '^ELF '
-RUN readelf -nW "${TARGET_PREFIX}/sbin/dnsmasq" | grep -F NT_GNU_ABI_TAG
+RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/dnsmasq" | sed -n 's/.*OS: Linux, ABI: \([0-9.]*\).*/\1/p') \
+    && test -n "$abi" \
+    && echo "Linux ABI: $abi (maximum ${GLIBC_MAX_LINUX_ABI})" \
+    && printf '%s\n' "$abi" "$GLIBC_MAX_LINUX_ABI" | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v
 RUN echo "nobody:x:65534:" > /etc/group
 RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
 
-FROM centos:${CENTOS_VERSION} AS verify-centos
+FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERSION
+ARG CENTOS_VERIFY_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERSION}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=dnsmasq-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
 COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}
