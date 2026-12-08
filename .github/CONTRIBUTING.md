@@ -64,7 +64,8 @@ Kong parses the download and metadata command arguments and provides their help 
 NilAway checks repository packages through `go tool task nilaway -- ./...`.
 
 The Taskfile selects tracked shell scripts and contributor hooks with NUL-delimited Git output and invokes shfmt through typed-list Task iteration.
-The shfmt task owns the shared two-space indentation and case indentation flags, while callers select check or write mode.
+Use `go tool task check:shfmt` to check formatting and shell policy, and `go tool task fix:shfmt` to apply formatting.
+Both tasks use two-space indentation and indent case labels.
 Tool tasks quote each CLI_ARGS_LIST element separately so argument boundaries remain explicit.
 Use `go tool task jsonnetfmt -- -i` to format the package pipeline and `go tool task jsonnetfmt -- --test` to check it.
 `go tool task buildctl -- --help` exposes the same Go-managed BuildKit client used by the build task.
@@ -217,7 +218,7 @@ Publish through the feature branch and pull request rather than pushing changes 
 Explain in the task context, pull request, or related issue when existing guards remain because inversion requires artificial flags or deeper nesting.
 
 Run `go tool task test` for the retained command tests.
-The contributor check entrypoint includes these tests, `go tool task golangci-lint -- run ./...` checks, and `go tool task shfmt -- -d` formatting through Task.
+The contributor check entrypoint includes these tests, Go lint through `go tool task golangci-lint -- run ./...`, and shell checks through `go tool task check:shfmt`.
 Target builds run their Dockerfile verify stages without per-target verify scripts or external runtime harnesses.
 The custom healthcheck module remains maintained production source.
 
