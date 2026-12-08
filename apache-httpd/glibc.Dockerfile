@@ -70,7 +70,7 @@ RUN ./configure \
     --with-mpm=event \
     CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
     LDFLAGS="-static-pie -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed -Wl,--gc-sections" \
-    LIBS="-lbrotlienc -lbrotlidec -lbrotlicommon"
+    LIBS="-lbrotlienc -lbrotlidec -lbrotlicommon -l:libm.a"
 RUN make "-j$(nproc)"
 RUN make install
 
