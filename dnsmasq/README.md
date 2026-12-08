@@ -42,7 +42,6 @@ Run the candidate build from the repository root on a native Linux BuildKit host
 Set `BUILDKIT_PLATFORM` to `linux/amd64` on an amd64 host.
 
 ```sh
-go tool task download -- dnsmasq
 BUILDKIT_PLATFORM=linux/arm64 go tool task build:glibc -- dnsmasq \
   --opt target=build-glibc \
   --output type=local,dest=.out/dnsmasq-glibc

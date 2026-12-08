@@ -40,8 +40,12 @@ tasks:
       - go tool task goreleaser -- {{index .CLI_ARGS_LIST 0 | shellQuote}} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
 
   build:glibc:
-    desc: Build a static glibc variant (-- <target> [buildctl args...])
+    desc: Download sources and build a static glibc variant (-- <target> [buildctl args...])
     cmds:
+      - task: download
+        vars:
+          CLI_ARGS_LIST:
+            ref: 'list (index .CLI_ARGS_LIST 0)'
       - task: build
         vars:
           CLI_ARGS_LIST:

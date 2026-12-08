@@ -73,7 +73,6 @@ jobs:
       - name: Build and verify glibc image
         shell: bash
         run: |-
-          go tool task download -- "$BUILD_TARGET"
           go tool task build:glibc -- "$BUILD_TARGET" \
             --output "type=oci,dest=$RUNNER_TEMP/glibc.oci.tar" \
             --import-cache "type=gha,scope=$CACHE_SCOPE" \

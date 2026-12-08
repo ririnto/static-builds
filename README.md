@@ -314,10 +314,10 @@ The glibc verifier rejects ELF files that require a dynamic loader or shared lib
 It also rejects a GNU ABI note above the configured Linux 3.10.0 baseline.
 Running on a CentOS 7 image checks its user space, not a CentOS 7 kernel.
 
-Select an explicit target and download its sources before building the glibc variant.
+Select an explicit target.
+The `build:glibc` task downloads the target's manifest sources before invoking BuildKit.
 
 ```sh
-go tool task download -- dnsmasq
 go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
 ```
 
