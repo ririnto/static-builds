@@ -18,7 +18,6 @@
 - Do not duplicate upstream tool behavior in repository-owned checks or test assertions.
 - Keep custom Go commands limited to source download and manifest queries.
 - Use rootless builds without Docker-in-Docker.
-- Require an explicit build target rather than silently selecting a default.
 - Use the repository build context with `.dockerignore` excluding generated outputs, private tooling state, and incomplete downloads.
 - Do not disable lint rules, add suppressions, or weaken configuration to make changes pass.
 - Keep one authoritative dependency version declaration and remove overrides when upstream resolves the supported patched version.
@@ -41,8 +40,6 @@
 
 ## Downloads and releases
 
-- Refresh branch sources on each download call rather than treating them as immutable releases.
-- Keep incomplete downloads on the destination filesystem to preserve atomic replacement.
 - Do not require upstream source checksums or fail a build because an upstream checksum file is unavailable.
 - Leave independent source validation to consumers.
 - Keep target build commands and artifact verification in Dockerfiles rather than introducing per-target wrapper harnesses.
@@ -61,13 +58,10 @@
 
 - Write agent instructions in English and retain decisions that source or configuration cannot show.
 - Keep assumptions, source correspondence, and evidence beside the relevant model instead of duplicating them across instruction files.
-- Maintain one canonical TLA+ model and configuration per topic.
-- Generate statecharts from explored model transitions and preserve existing invariants when reorganizing files.
-- Use one complete sentence per Markdown source line and at most one sentence per table cell.
+- Preserve existing model invariants when reorganizing files.
 - Separate Markdown paragraphs with blank lines.
 - Use lists for independent instructions and tables for comparisons.
 - Use a GitHub Alert for an essential condition or caution.
-- Use separate sentences instead of semicolons in prose.
 - Preserve exact quotations, licenses, code, command output, and technical meaning.
 - Exclude generated and vendored material from mechanical prose edits.
 
