@@ -2,15 +2,15 @@ packages:
   - .claude/skills/formal-verification
 
 catalog:
-  "@oxlint/plugins": ^1.95.0
+  "@oxlint/plugins": ^1.96.0
   "@tsconfig/node-lts": ^24.0.1
   "@types/node": ^24.19.4
   husky: ^9.1.7
   markdownlint: ^0.42.2
   markdownlint-cli2: ^0.24.2
   npm-run-all2: ^9.1.0
-  oxfmt: ^0.80.0
-  oxlint: ^1.95.0
+  oxfmt: ^0.81.0
+  oxlint: ^1.96.0
   oxlint-tsgolint: ^7.0.2009
   pele: ^1.13.0
   tla-chaos-loop: ^1.1.0
