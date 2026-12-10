@@ -97,46 +97,10 @@ pnpm check
 pnpm fix
 ```
 
-The root package manifest references Node-side tooling through the pnpm workspace catalog.
-The lockfile records the resolved dependency graph.
-`check` runs these checks:
+Use the [package scripts](../package.json) for the individual checks and fixes.
+The checks exclude ignored build outputs and source caches and do not build targets or invoke release jobs.
+See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintaining the shared lint profile.
 
-- markdownlint-cli2
-- TypeScript validation
-- Ultracite
-- Formal verification
-- Go module checks
-- Download and manifest Go tests
-- golangci-lint
-- NilAway
-- Shell formatting
-- Jsonnet formatting
-Markdown validation uses pnpm and markdownlint-cli2, including the `code-block-style` rule for fenced code blocks.
-`fix` applies the following changes:
-
-- Markdown lint fixes
-- Shell formatting through the Go-managed Task entrypoint
-- Jsonnet formatting through the Go-managed Task entrypoint
-- Ultracite fixes
-
-Markdownlint loads the shared profile's custom checks through `customRules`.
-See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) for the copied assets and local rule behavior.
-The `docs/prose-format` rule reports sentence and semicolon joins in English prose and checks table cells individually.
-The `docs/no-relative-skill-links` rule reports relative destinations that name a `SKILL.md` file.
-`check:typescript-scripts` reports tracked or unignored `.cjs` and `.mjs` files without a documented exception.
-`check:test-markdown-rules` runs the local rule behavior tests.
-The `docs/no-box-drawing` rule reports the first Unicode box-drawing character per line, including fenced code, without automatic replacements.
-The `docs/no-em-dash` rule rejects em dashes in text tokens while skipping code spans, code blocks, HTML tokens, and image alt text.
-Static Builds retains the default `single-title` front matter check.
-Static Builds allows `br` as inline HTML in tables and rejects `code`.
-The local `docs/table-separators` rule requires exactly three hyphens in each table delimiter cell.
-It preserves alignment colons and fixes only the delimiter hyphens.
-`check:test` runs the Go tests.
-The CLI configuration respects Git ignore files.
-Only the supported `customRules` spelling loads packages through the installed CLI2 loader.
-The lowercase `customrules` spelling does not register rules through this entrypoint.
-All checks exclude ignored build outputs and source caches.
-These checks run without building targets or invoking release jobs.
 Check target mapping with `go tool task manifest -- get-target-from-tag <tag>` without creating a tag.
 Render a tag child pipeline with the Jsonnet `--tla-str release_tag=<tag>` argument and one explicit target.
 Use `TAG=<target>-local pnpm build <target>` for nonpublishing build, archive, and checksum checks.
