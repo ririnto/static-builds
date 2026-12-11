@@ -918,7 +918,8 @@ Compose and GitLab package builds use daemonless rootless BuildKit.
 - Archive upload includes selected release files as a workflow artifact.
 - GoReleaser creates one `.tgz` and SHA-256 checksum per tag during the build job, with publication handled separately.
 - Tag push release uses unified workflow `.github/workflows/release-from-tag.yml`.
-- Workflow automatically determines the target from tag pattern and calls reusable template `.github/workflows/template-release.yml`.
+- The workflow resolves the target using GitHub Actions’ `GITHUB_REF_NAME` instead of setting a step-local `TAG` alias.
+- The workflow passes the release tag to the reusable `.github/workflows/template-release.yml` workflow.
 - Template builds the mapped target, scans for vulnerabilities, uploads the full `dist/<target>/` tree as an artifact, then uploads `${target}-${tag}.tgz` and `${target}-${tag}.tgz.sha256`.
 
 Selected release contents:
@@ -988,6 +989,7 @@ Selected release contents:
 - Both hosts export the GoReleaser archive and its SHA-256 checksum file.
 
 GitHub publishing uses GoReleaser with `GITHUB_TOKEN`.
+The separate GHCR publishing job passes the same GitHub Actions token to `docker login --password-stdin` as `GITHUB_TOKEN`, replacing the previous `GHCR_TOKEN` name.
 GoReleaser creates the release or replaces its existing archive asset.
 The configuration uses the tag as the release title and publishes releases with `draft: false` and `prerelease: "false"`.
 Reruns apply this configuration to existing releases.

@@ -176,9 +176,9 @@ jobs:
 
       - name: Publish container image
         env:
-          GHCR_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.release.outputs.image }}
         run: |-
           docker load --input "$RUNNER_TEMP/image.tgz"
-          echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"
