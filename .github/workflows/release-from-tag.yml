@@ -32,11 +32,9 @@ jobs:
 
       - name: Resolve and validate release target
         id: resolve
-        env:
-          TAG: ${{ github.ref_name }}
         run: |-
           set -o pipefail
-          go tool task manifest -- get-target-from-tag "$TAG" | sed 's/^/target=/' >> "$GITHUB_OUTPUT"
+          go tool task manifest -- get-target-from-tag "$GITHUB_REF_NAME" | sed 's/^/target=/' >> "$GITHUB_OUTPUT"
 
   release:
     needs: resolve-target
