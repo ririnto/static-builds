@@ -807,8 +807,8 @@ docker run --rm --name static-builds-271-glibc-nss-recheck --pull=missing --plat
 
 ### Contributor checks
 
-Run `go tool task test` and `pnpm check` for the surviving Go commands and contributor tools.
-Run `go tool task golangci-lint -- run ./...` for Go lint and `go tool task check:shfmt` for shell checks.
+Run `pnpm check` from the repository root as described in [Contributor validation](.github/CONTRIBUTING.md#contributor-validation).
+
 Builds verify static linking with readelf and executable startup with strace, plus module, plugin, and feature listings in Dockerfile stages without per-target verify scripts or upstream functional test duplication.
 Contributor checks do not establish runtime acceptance of the custom healthcheck module.
 
