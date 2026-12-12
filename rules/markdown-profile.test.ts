@@ -1,9 +1,14 @@
-import { deepStrictEqual, strictEqual } from "node:assert/strict";
+import {
+  deepStrictEqual,
+  ifError,
+  match,
+  strictEqual
+} from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { suite, test } from "node:test";
 
 import { applyFixes } from "markdownlint";
 import { main as markdownlintCli2 } from "markdownlint-cli2";
@@ -29,85 +34,80 @@ await test("reports the first box character and accepts an ASCII tree", () => {
   );
 });
 
-const checkEmDashes = async (
-  markdown: string,
-  expectedLines: readonly number[]
-) => {
-  const errors: string[] = [];
-  const status = await markdownlintCli2({
-    logError: (message) => {
-      errors.push(message);
-    },
-    noGlobs: true,
-    nonFileContents: { stdin: markdown }
-  });
-  const stderr = errors.join("\n");
-  const diagnostic = /^stdin:(?<line>\d+) error docs\/no-em-dash /gmu;
-  const lines = Array.from(stderr.matchAll(diagnostic), (match) =>
-    Number(match.groups?.line)
-  );
-  deepStrictEqual(lines, expectedLines, stderr);
-  strictEqual(status, expectedLines.length === 0 ? 0 : 1, stderr);
-};
-
-await test("reports em dashes in paragraph text", async () => {
-  const cases: readonly { text: string; lines: readonly number[] }[] = [
-    { text: "Read the guide \u2014 then run the check.", lines: [3] },
-    { text: "Read the guide, then run the check.", lines: [] }
-  ];
-  await Promise.all(
-    cases.map(async ({ text, lines }) => {
-      await checkEmDashes(`# Example\n\n${text}\n`, lines);
-    })
-  );
-});
-
-await test("reports em dashes in headings", async () => {
-  await checkEmDashes("# A heading \u2014 an example\n", [1]);
-});
-
-await test("reports em dashes in block quotes", async () => {
-  await checkEmDashes("# Example\n\n> A quoted \u2014 phrase.\n", [3]);
-});
-
-await test("reports em dashes inside quotation marks", async () => {
-  await checkEmDashes('# Example\n\n"An exact \u2014 quotation."\n', [3]);
-});
-
-await test("allows em dashes in inline code spans", async () => {
-  await checkEmDashes("# Example\n\nUse `input \u2014 output` here.\n", []);
-});
-
-await test("allows em dashes in inline HTML code", async () => {
-  await checkEmDashes(
+const emDashCases = [
+  [
+    "reports em dashes in paragraph text",
+    "# Example\n\nRead the guide \u2014 then run the check.\n",
+    [3]
+  ],
+  [
+    "accepts paragraph text without an em dash",
+    "# Example\n\nRead the guide, then run the check.\n",
+    []
+  ],
+  ["reports em dashes in headings", "# A heading \u2014 an example\n", [1]],
+  [
+    "reports em dashes in block quotes",
+    "# Example\n\n> A quoted \u2014 phrase.\n",
+    [3]
+  ],
+  [
+    "reports em dashes inside quotation marks",
+    '# Example\n\n"An exact \u2014 quotation."\n',
+    [3]
+  ],
+  [
+    "allows em dashes in inline code spans",
+    "# Example\n\nUse `input \u2014 output` here.\n",
+    []
+  ],
+  [
+    "allows em dashes in inline HTML code",
     "# Example\n\nUse <code>input \u2014 output</code> here.\n",
     []
-  );
-});
-
-await test("allows em dashes in fenced code blocks", async () => {
-  await checkEmDashes("# Example\n\n```text\nInput \u2014 output\n```\n", []);
-});
-
-await test("allows em dashes in link destinations", async () => {
-  await checkEmDashes(
+  ],
+  [
+    "allows em dashes in fenced code blocks",
+    "# Example\n\n```text\nInput \u2014 output\n```\n",
+    []
+  ],
+  [
+    "allows em dashes in link destinations",
     "# Example\n\nUse [the guide](https://example.org/a\u2014b).\n",
     []
-  );
-});
-
-await test("reports em dashes in alerts", async () => {
-  await checkEmDashes(
+  ],
+  [
+    "reports em dashes in alerts",
     "# Example\n\n\u2014 outside quotes.\n\n> [!NOTE]\n> Alert \u2014 text.\n",
     [3, 6]
-  );
-});
-
-await test("reports em dashes in table cells", async () => {
-  await checkEmDashes(
+  ],
+  [
+    "reports em dashes in table cells",
     "# Example\n\n| Header |\n| --- |\n| A \u2014 value |\n",
     [5]
-  );
+  ]
+] as const;
+
+await suite("docs/no-em-dash", { concurrency: 2 }, () => {
+  for (const [name, markdown, expectedLines] of emDashCases) {
+    void test(name, async () => {
+      const errors: string[] = [];
+      const status = await markdownlintCli2({
+        logError: (message) => {
+          errors.push(message);
+        },
+        noGlobs: true,
+        nonFileContents: { stdin: markdown }
+      });
+      const stderr = errors.join("\n");
+      const diagnostic = /^stdin:(?<line>\d+) error docs\/no-em-dash /gmu;
+      const lines = Array.from(stderr.matchAll(diagnostic), (entry) =>
+        Number(entry.groups?.line)
+      );
+      deepStrictEqual(lines, expectedLines, stderr);
+      strictEqual(status, expectedLines.length === 0 ? 0 : 1, stderr);
+    });
+  }
 });
 
 await test("reports sentence and clause joins without rewriting Markdown", () => {
@@ -150,7 +150,7 @@ await test("requires a reason for each CommonJS or ESM script", () => {
       ...options,
       encoding: "utf-8"
     });
-    strictEqual(result.error, undefined);
+    ifError(result.error);
     strictEqual(result.status, status, result.stderr);
     return result.stderr;
   };
@@ -171,5 +171,5 @@ await test("requires a reason for each CommonJS or ESM script", () => {
   fs.rmSync(local("new.mjs"));
   check();
   fs.writeFileSync(local(allowlist), '{"host adapter.cjs":" "}');
-  strictEqual(check(1).includes("nonempty reasons"), true);
+  match(check(1), /nonempty reasons/u);
 });

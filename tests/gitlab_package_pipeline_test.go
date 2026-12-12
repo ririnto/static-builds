@@ -1,12 +1,12 @@
 package tests
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ririnto/static-builds/internal/metadata"
@@ -15,15 +15,11 @@ import (
 func TestGitLabPackagePipeline(t *testing.T) {
 	t.Parallel()
 	manifest, err := metadata.Load("../metadata.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	versions := make(map[string]string, len(manifest.Targets))
 	for _, target := range manifest.Targets {
 		version, err := target.OfficialVersion()
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		versions[target.Name] = version
 	}
 	const httpd = "apache-httpd"
@@ -38,6 +34,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 		{name: "tag without target", tag: tag, wantError: "release tags require one target"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 			target := ""
 			packages := make(map[string]string, len(versions))
 			switch {
@@ -48,9 +45,8 @@ func TestGitLabPackagePipeline(t *testing.T) {
 			case scenario.wantError == "":
 				stdout, err := fixture.task(t, "manifest", "--", "get-target-from-tag", scenario.tag).Output()
 				target = strings.TrimSpace(string(stdout))
-				if err != nil || target != httpd {
-					t.Fatalf("target for %q = %q, error = %v; want %q", scenario.tag, target, err, httpd)
-				}
+				require.NoError(t, err)
+				require.Equal(t, httpd, target, scenario.tag)
 				packages[httpd] = scenario.tag
 			}
 
@@ -58,15 +54,13 @@ func TestGitLabPackagePipeline(t *testing.T) {
 				"--ext-str", "target="+target, "--ext-str", "component_ref=gitlab.example.com/group/project/static-release@test",
 				"--tla-str", "release_tag="+scenario.tag).Output()
 			if scenario.wantError != "" {
-				exitErr, ok := errors.AsType[*exec.ExitError](err)
-				if !ok || exitErr.ExitCode() <= 0 || !strings.Contains(string(exitErr.Stderr), scenario.wantError) {
-					t.Fatalf("render error = %v; want a task exit with %q", err, scenario.wantError)
-				}
+				var exitErr *exec.ExitError
+				require.ErrorAs(t, err, &exitErr)
+				require.Positive(t, exitErr.ExitCode())
+				require.Contains(t, string(exitErr.Stderr), scenario.wantError)
 				return
 			}
-			if err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, err)
 			var pipeline struct {
 				Include []struct {
 					Inputs struct {
@@ -77,23 +71,15 @@ func TestGitLabPackagePipeline(t *testing.T) {
 					} `yaml:"inputs"`
 				} `yaml:"include"`
 			}
-			if err := yaml.Unmarshal(stdout, &pipeline); err != nil {
-				t.Fatal(err)
-			}
-			if len(pipeline.Include) != len(packages) {
-				t.Fatalf("got %d includes, want %d", len(pipeline.Include), len(packages))
-			}
+			require.NoError(t, yaml.Unmarshal(stdout, &pipeline))
+			require.Len(t, pipeline.Include, len(packages))
 			for _, item := range pipeline.Include {
 				input := item.Inputs
-				pkg, present := packages[input.Target]
-				if !present {
-					t.Fatalf("unexpected or duplicate target %q", input.Target)
-				}
+				require.Contains(t, packages, input.Target, "unexpected or duplicate target")
+				require.Equal(t, packages[input.Target], input.Package, input.Target)
+				require.Equal(t, scenario.policy, input.Policy, input.Target)
+				require.Equal(t, &scenario.tag, input.ReleaseTag, input.Target)
 				delete(packages, input.Target)
-				if input.Package != pkg || input.Policy != scenario.policy || input.ReleaseTag == nil || *input.ReleaseTag != scenario.tag {
-					t.Errorf("%s: got %v, want package_name %q, release_tag %q and run_policy %q",
-						input.Target, input, pkg, scenario.tag, scenario.policy)
-				}
 			}
 		})
 	}

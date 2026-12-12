@@ -1,12 +1,12 @@
 package tests
 
 import (
-	"bytes"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
@@ -16,9 +16,7 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 	fixture := newTaskFixture(t, ".goreleaser.yaml", "metadata.json")
 	fixture.env = append(fixture.env, "TAG="+tag)
 	for _, dir := range []string{"cmd/metadata", "internal/metadata"} {
-		if err := os.CopyFS(filepath.Join(fixture.root, dir), os.DirFS(filepath.Join("..", dir))); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.CopyFS(filepath.Join(fixture.root, dir), os.DirFS(filepath.Join("..", dir))))
 	}
 	for _, name := range []string{"LICENSE", "NOTICE", "bin/node_exporter"} {
 		fixture.write(t, "dist/node-exporter/"+name, []byte("fixture payload"))
@@ -34,14 +32,13 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			output, err := fixture.task(t, append([]string{"goreleaser", "--", "node-exporter"}, test.args...)...).CombinedOutput()
-			if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() != 201 ||
-				!bytes.Contains(output, []byte("Pass global options after the command")) {
-				t.Errorf("GoReleaser task exit = %v, want exit status 201 and an argument-order diagnostic\n%s", err, output)
-			}
+			var exitErr *exec.ExitError
+			require.ErrorAs(t, err, &exitErr)
+			require.Equal(t, 201, exitErr.ExitCode(), "%s", output)
+			require.Contains(t, string(output), "Pass global options after the command")
 			for _, name := range []string{archive, archive + ".sha256"} {
-				if _, err := os.Lstat(filepath.Join(fixture.root, name)); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("expected %s to be absent, stat returned %v", name, err)
-				}
+				_, err := os.Lstat(filepath.Join(fixture.root, name))
+				require.ErrorIs(t, err, os.ErrNotExist, "%s", name)
 			}
 		})
 	}

@@ -3,9 +3,9 @@ package metadata_test
 import (
 	"os"
 	"path/filepath"
-	"reflect"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/ririnto/static-builds/internal/metadata"
 )
@@ -13,52 +13,40 @@ import (
 func loadTestMetadata(t *testing.T, input string) (*metadata.Metadata, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "metadata.json")
-	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte(input), 0600))
 	return metadata.Load(path)
-}
-
-func wantMetadata[T any](t *testing.T, label string, got, want T, err error, message string) {
-	t.Helper()
-	matches := err == nil
-	if message != "" {
-		matches = err != nil && strings.Contains(err.Error(), message)
-	}
-	if !matches || !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s = %#v, error = %v; want %#v and error containing %q (empty means no error)", label, got, err, want, message)
-	}
 }
 
 func TestLoadPreservesOrderedQueries(t *testing.T) {
 	t.Parallel()
 	data, err := loadTestMetadata(t, `{"zeta":{"tag_prefix":"zeta","version_env_var":"VERSION","env":{"VERSION":"first","OTHER":"other","VERSION":"later"},"release_files":["sbin/zeta","conf","sbin/zeta"],"downloads":[{"url":"https://example.invalid/{VERSION}/{OTHER}/{VERSION}","name":"{VERSION}.tar.gz"},{"url":"https://example.invalid/second","name":"second.tar.gz"}]},"alpha":{"env":{"VERSION":"alpha"}},"zeta":{"env":{"VERSION":"duplicate target"}}}`)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var names []string
 	for _, target := range data.Targets {
 		names = append(names, target.Name)
 	}
-	wantMetadata(t, "target order", names, []string{"zeta", "alpha", "zeta"}, nil, "")
+	require.Equal(t, []string{"zeta", "alpha", "zeta"}, names, "target order")
 	target, err := data.Target("zeta")
-	if err != nil || target == nil {
-		t.Fatalf("first zeta target = %#v, error = %v", target, err)
-	}
+	require.NoError(t, err)
+	require.NotNil(t, target)
 	entries, err := target.Environment()
-	wantMetadata(t, "environment", entries, []metadata.Entry{{Key: "VERSION", Value: "first"}, {Key: "OTHER", Value: "other"}, {Key: "VERSION", Value: "later"}}, err, "")
+	require.NoError(t, err)
+	require.Equal(t, []metadata.Entry{{Key: "VERSION", Value: "first"}, {Key: "OTHER", Value: "other"}, {Key: "VERSION", Value: "later"}}, entries, "environment")
 	version, err := target.OfficialVersion()
-	wantMetadata(t, "version", version, "first", err, "")
+	require.NoError(t, err)
+	require.Equal(t, "first", version, "version")
 	files, err := target.Files()
-	wantMetadata(t, "release files", files, []string{"sbin/zeta", "conf", "sbin/zeta"}, err, "")
+	require.NoError(t, err)
+	require.Equal(t, []string{"sbin/zeta", "conf", "sbin/zeta"}, files, "release files")
 	downloads, err := target.RenderDownloads()
-	wantMetadata(t, "downloads", downloads, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}, err, "")
+	require.NoError(t, err)
+	require.Equal(t, []metadata.Download{{URL: "https://example.invalid/first/other/first", Name: "first.tar.gz"}, {URL: "https://example.invalid/second", Name: "second.tar.gz"}}, downloads, "downloads")
 	target, err = data.Target("alpha")
-	if err != nil || target == nil {
-		t.Fatalf("alpha target = %#v, error = %v", target, err)
-	}
+	require.NoError(t, err)
+	require.NotNil(t, target)
 	downloads, err = target.RenderDownloads()
-	wantMetadata(t, "alpha download count", len(downloads), 0, err, "")
+	require.NoError(t, err)
+	require.Empty(t, downloads)
 }
 
 func TestTargetFromTag(t *testing.T) {
@@ -92,10 +80,12 @@ func TestTargetFromTag(t *testing.T) {
 			data := metadata.Metadata{Targets: test.targets}
 			target, err := data.TargetFromTag(test.tag)
 			if test.wantErr != "" {
-				wantMetadata(t, "target", target, nil, err, test.wantErr)
+				require.ErrorContains(t, err, test.wantErr)
+				require.Nil(t, target)
 				return
 			}
-			wantMetadata(t, "target", target, &test.targets[test.index], err, "")
+			require.NoError(t, err)
+			require.Equal(t, &test.targets[test.index], target, "target")
 		})
 	}
 }
@@ -117,7 +107,8 @@ func TestLoadRejectsInvalidMetadata(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			data, err := loadTestMetadata(t, test.input)
-			wantMetadata(t, "metadata", data, nil, err, test.wantErr)
+			require.ErrorContains(t, err, test.wantErr)
+			require.Nil(t, data)
 		})
 	}
 }
@@ -136,7 +127,8 @@ func TestDownloadPlaceholderErrors(t *testing.T) {
 			t.Parallel()
 			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}}, Downloads: test.downloads}
 			downloads, err := target.RenderDownloads()
-			wantMetadata(t, "downloads", downloads, nil, err, test.wantErr)
+			require.ErrorContains(t, err, test.wantErr)
+			require.Nil(t, downloads)
 		})
 	}
 }
@@ -150,7 +142,9 @@ func TestEmptyFirstEnvironmentValue(t *testing.T) {
 		Downloads:     []metadata.Download{{URL: "https://example.invalid/{VERSION}", Name: "{VERSION}.tar.gz"}},
 	}
 	version, err := target.OfficialVersion()
-	wantMetadata(t, "version", version, "", err, "missing official version value")
+	require.ErrorContains(t, err, "missing official version value")
+	require.Equal(t, "", version, "version")
 	downloads, err := target.RenderDownloads()
-	wantMetadata(t, "empty placeholder substitution", downloads, []metadata.Download{{URL: "https://example.invalid/", Name: ".tar.gz"}}, err, "")
+	require.NoError(t, err)
+	require.Equal(t, []metadata.Download{{URL: "https://example.invalid/", Name: ".tar.gz"}}, downloads, "empty placeholder substitution")
 }
