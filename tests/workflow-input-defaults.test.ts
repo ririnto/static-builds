@@ -1,45 +1,52 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
-import type { TestContext } from "node:test";
+import { text } from "node:stream/consumers";
+import { suite, test } from "node:test";
 
-const fixture = (t: TestContext, files: Readonly<Record<string, string>>) => {
-  const root = mkdtempSync(path.join(tmpdir(), "r35-"));
-  t.after(() => {
-    rmSync(root, { force: true, recursive: true });
-  });
+type Files = Readonly<Record<string, string>>;
+
+const cli = async (files: Files, status: number, ...options: string[]) => {
+  using repository = mkdtempDisposableSync(path.join(tmpdir(), "r35-"));
   for (const [name, contents] of Object.entries(files)) {
-    const file = path.join(root, name);
+    const file = path.join(repository.path, name);
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, contents);
   }
-  return root;
-};
-
-const cli = (repository: string, status: number, ...options: string[]) => {
-  const result = spawnSync(
+  const child = spawn(
     "pnpm",
     [
       "--silent",
       "check:workflow-input-defaults",
       "--repository",
-      repository,
+      repository.path,
       ...options
     ],
-    { cwd: new URL("../", import.meta.url), encoding: "utf-8" }
+    { cwd: new URL("../", import.meta.url), stdio: ["ignore", "pipe", "pipe"] }
   );
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  assert.equal(result.status, status, result.stderr);
-  return result;
+  const [stdout, stderr] = await Promise.all([
+    text(child.stdout),
+    text(child.stderr),
+    once(child, "close")
+  ]);
+  assert.equal(child.signalCode, null);
+  assert.equal(child.exitCode, status, stderr);
+  return { stdout, stderr };
 };
 
 const code = "R35/workflow-input-defaults";
-const lines = (text: string) =>
-  text
+
+const jsonOutput = async (
+  files: Files,
+  status: number,
+  mode: "--json" | "--list" = "--json"
+) => {
+  const { stdout, stderr } = await cli(files, status, mode);
+  assert.equal(stderr, "");
+  return stdout
     .split("\n")
     .filter(Boolean)
     .map((line) => {
@@ -49,19 +56,7 @@ const lines = (text: string) =>
       );
       return entry;
     });
-
-const jsonOutput = (
-  root: string,
-  status: number,
-  mode: "--json" | "--list" = "--json"
-) => {
-  const { stdout, stderr } = cli(root, status, mode);
-  assert.equal(stderr, "");
-  return lines(stdout);
 };
-
-const order = (rows: readonly unknown[]) =>
-  rows.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
 const project = (row: object) =>
   ["code", "file", "input", "reference", "line", "column"].map(
@@ -401,37 +396,6 @@ const reviewsFor = (
     reason
   }));
 
-await test("R35 list output", async (t) => {
-  const root = fixture(t, { ...unavailableFiles, ...reviewFiles });
-  const entries = jsonOutput(root, 0, "--list");
-  await t.test("lists contextual defaults", () => {
-    assert.ok(
-      entries.some(
-        (row) =>
-          "kind" in row &&
-          row.kind === "context-dependent" &&
-          "reference" in row &&
-          typeof row.reference === "string" &&
-          "input" in row &&
-          typeof row.input === "string" &&
-          "condition" in row &&
-          typeof row.condition === "string" &&
-          row.condition.trim().length > 0
-      )
-    );
-  });
-  await t.test("lists calls left to review without reporting findings", () => {
-    assert.deepEqual(jsonOutput(root, 0), []);
-    assert.deepEqual(
-      entries.filter((row) => "kind" in row && row.kind === "left-to-review"),
-      [
-        ...reviewsFor(review, localRows),
-        ...reviewsFor(unavailable, unavailableRows)
-      ]
-    );
-  });
-});
-
 const continuationCases = () => {
   const file = ".github/workflows/z-control.yaml";
   const files = {
@@ -458,58 +422,91 @@ const continuationCases = () => {
   return { file, files, expected };
 };
 
-await test("R35 diagnostic output", async (t) => {
+await suite("R35", { concurrency: 2 }, async () => {
+  const reviewInputs = { ...unavailableFiles, ...reviewFiles };
   const literal = literalCases();
   const alias = aliasCases();
   const continuation = continuationCases();
-  const root = fixture(t, {
+  const files = {
     ...literal.files,
     [literal.file]: literal.findings,
     ...alias.files,
     ...continuation.files
-  });
-  const findings = Map.groupBy(jsonOutput(root, 1), (entry) =>
-    "file" in entry ? entry.file : undefined
-  );
-  await t.test("reports only literals equal to the declared default", () => {
-    assert.deepEqual(jsonOutput(fixture(t, literal.files), 0), []);
-    assert.deepEqual(
-      order((findings.get(literal.file) ?? []).map(project)),
-      order(literal.expected.map((row) => [code, literal.file, ...row]))
-    );
-  });
-  await t.test("traces YAML aliases and advises edits at the caller", () => {
-    assert.deepEqual(
-      order(findings.get(alias.file) ?? []),
-      order(alias.expected)
-    );
-  });
-  await t.test("continues after documents without invocations", () => {
-    assert.deepEqual(findings.get(continuation.file), [continuation.expected]);
-  });
-  await t.test(
-    "reports plain diagnostics on stderr through the last workflow",
-    () => {
-      const { stdout, stderr } = cli(root, 1);
-      assert.equal(stdout, "");
-      const diagnostics = stderr.trimEnd().split("\n");
-      assert.equal(
-        diagnostics.length,
-        literal.expected.length + alias.expected.length + 1
-      );
+  };
+  await test("list output", async (t) => {
+    const entries = await jsonOutput(reviewInputs, 0, "--list");
+    await t.test("lists contextual defaults", () => {
       assert.ok(
-        diagnostics.includes(
-          `${alias.file}:26:18: ${code}: "clean" for "actions/checkout@v7" equals the default. Hand edit "clean" and preserve its alias references. &value is defined at ${alias.file}:7:23 and used at ${alias.file}:23:13, ${alias.file}:26:18.`
+        entries.some(
+          (row) =>
+            "kind" in row &&
+            row.kind === "context-dependent" &&
+            "reference" in row &&
+            typeof row.reference === "string" &&
+            "input" in row &&
+            typeof row.input === "string" &&
+            "condition" in row &&
+            typeof row.condition === "string" &&
+            row.condition.trim().length > 0
         )
       );
-      assert.equal(
-        diagnostics.at(-1),
-        `${continuation.file}:6:11: ${code}: "cache" for "actions/setup-go@v7" equals the default. Omit "cache".`
+    });
+    await t.test("lists calls left to review", () => {
+      assert.deepEqual(
+        entries.filter((row) => "kind" in row && row.kind === "left-to-review"),
+        [
+          ...reviewsFor(review, localRows),
+          ...reviewsFor(unavailable, unavailableRows)
+        ]
       );
-    }
-  );
-  assert.deepEqual(
-    new Set(findings.keys()),
-    new Set([literal.file, alias.file, continuation.file])
-  );
+    });
+  });
+  await test("ignores custom values and calls left to review", async () => {
+    assert.deepEqual(
+      await jsonOutput({ ...literal.files, ...reviewInputs }, 0),
+      []
+    );
+  });
+  await test("diagnostic output", async (t) => {
+    const findings = Map.groupBy(await jsonOutput(files, 1), (entry) =>
+      "file" in entry ? entry.file : undefined
+    );
+    await t.test("reports only literals equal to the declared default", () => {
+      assert.deepEqual(
+        new Set(findings.get(literal.file)?.map(project)),
+        new Set(literal.expected.map((row) => [code, literal.file, ...row]))
+      );
+    });
+    await t.test("traces YAML aliases and advises edits at the caller", () => {
+      assert.deepEqual(
+        new Set(findings.get(alias.file)),
+        new Set(alias.expected)
+      );
+    });
+    await t.test("continues after documents without invocations", () => {
+      assert.deepEqual(findings.get(continuation.file), [
+        continuation.expected
+      ]);
+    });
+    assert.deepEqual(
+      new Set(findings.keys()),
+      new Set([literal.file, alias.file, continuation.file])
+    );
+  });
+  await test("reports plain diagnostics on stderr through the last workflow", async () => {
+    const { stdout, stderr } = await cli(files, 1);
+    assert.equal(stdout, "");
+    const diagnostics = stderr.trimEnd().split("\n");
+    assert.equal(
+      diagnostics.length,
+      literal.expected.length + alias.expected.length + 1
+    );
+    assert.partialDeepStrictEqual(diagnostics, [
+      `${alias.file}:26:18: ${code}: "clean" for "actions/checkout@v7" equals the default. Hand edit "clean" and preserve its alias references. &value is defined at ${alias.file}:7:23 and used at ${alias.file}:23:13, ${alias.file}:26:18.`
+    ]);
+    assert.equal(
+      diagnostics.at(-1),
+      `${continuation.file}:6:11: ${code}: "cache" for "actions/setup-go@v7" equals the default. Omit "cache".`
+    );
+  });
 });

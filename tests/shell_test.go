@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 type taskFixture struct {
@@ -20,9 +22,7 @@ func newTaskFixture(t *testing.T, files ...string) taskFixture {
 	fixture := taskFixture{t.TempDir(), append(env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "METADATA_PATH_OVERRIDE=")}
 	for _, name := range append([]string{"Taskfile.yaml", "go.mod", "go.sum"}, files...) {
 		source, err := os.ReadFile(filepath.Join("..", name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		fixture.write(t, name, source)
 	}
 	mustRunFixtureCommand(t, fixture.command(t, "git", "init", "-q"))
@@ -32,19 +32,14 @@ func newTaskFixture(t *testing.T, files ...string) taskFixture {
 func (fixture taskFixture) write(t *testing.T, name string, data []byte) {
 	t.Helper()
 	path := filepath.Join(fixture.root, name)
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
+	require.NoError(t, os.WriteFile(path, data, 0600))
 }
 
 func mustRunFixtureCommand(t *testing.T, command *exec.Cmd) {
 	t.Helper()
-	if output, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %v\n%s", command.Args, err, output)
-	}
+	output, err := command.CombinedOutput()
+	require.NoError(t, err, "%v\n%s", command.Args, output)
 }
 
 func (fixture taskFixture) command(t *testing.T, name string, args ...string) *exec.Cmd {
@@ -82,12 +77,8 @@ OUTPUT
 printf '%s\n' "All done"
 `))
 	output, err := fixture.task(t, "check:shfmt").CombinedOutput()
-	if err == nil {
-		t.Fatalf("expected the shell check to fail for ordinary printf lines:\n%s", output)
-	}
-	if strings.Count(string(output), "R32/prefer-echo") != 2 ||
-		!strings.Contains(string(output), "output.sh:13: R32/prefer-echo") ||
-		!strings.Contains(string(output), "output.sh:14: R32/prefer-echo") {
-		t.Fatalf("expected diagnostics for both ordinary printf lines:\n%s", output)
-	}
+	require.Error(t, err, "ordinary printf lines passed the shell check: %s", output)
+	require.Equal(t, 2, strings.Count(string(output), "R32/prefer-echo"), "%s", output)
+	require.Contains(t, string(output), "output.sh:13: R32/prefer-echo")
+	require.Contains(t, string(output), "output.sh:14: R32/prefer-echo")
 }

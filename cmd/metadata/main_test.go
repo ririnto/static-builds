@@ -2,32 +2,26 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestManifestQueries(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "metadata.json")
-	if err := os.WriteFile(manifest, []byte(`{"healthcheck":{"tag_prefix":"nginx-healthcheck","version_env_var":"NGINX_VERSION","env":{"NGINX_VERSION":"1.30.6","SECOND":"ordered"},"release_files":["sbin/nginx","conf"],"downloads":[{"url":"https://example.invalid/nginx-{NGINX_VERSION}.tar.gz","name":"nginx-{NGINX_VERSION}.tar.gz"}]}}`), 0600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(manifest, []byte(`{"healthcheck":{"tag_prefix":"nginx-healthcheck","version_env_var":"NGINX_VERSION","env":{"NGINX_VERSION":"1.30.6","SECOND":"ordered"},"release_files":["sbin/nginx","conf"],"downloads":[{"url":"https://example.invalid/nginx-{NGINX_VERSION}.tar.gz","name":"nginx-{NGINX_VERSION}.tar.gz"}]}}`), 0600))
 	binary := filepath.Join(dir, "metadata.exe")
-	if output, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build metadata: %v\n%s", err, output)
-	}
+	output, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".").CombinedOutput()
+	require.NoError(t, err, "%s", output)
 	readOnly, err := os.Open(manifest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := readOnly.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, readOnly.Close()) })
 	command := func(t *testing.T, path string, args ...string) *exec.Cmd {
 		cmd := exec.CommandContext(t.Context(), binary, args...)
 		cmd.Env = append(cmd.Environ(), "METADATA_PATH_OVERRIDE="+path)
@@ -43,34 +37,33 @@ func TestManifestQueries(t *testing.T) {
 		{"get-downloads", "healthcheck", "https://example.invalid/nginx-1.30.6.tar.gz\tnginx-1.30.6.tar.gz\n"},
 	} {
 		t.Run(test.query, func(t *testing.T) {
+			t.Parallel()
 			args := []string{test.query, test.argument}
 			output, err := command(t, manifest, args...).Output()
-			if err != nil || string(output) != test.want {
-				t.Fatalf("stdout = %q, error = %v; want %q", output, err, test.want)
-			}
+			require.NoError(t, err)
+			require.Equal(t, test.want, string(output))
 			denied := command(t, manifest, args...)
 			denied.Stdout = readOnly
 			requireMetadataExit(t, denied.Run())
 		})
 	}
 	t.Run("unknown target", func(t *testing.T) {
+		t.Parallel()
 		output, err := command(t, manifest, "get-env", "unknown").CombinedOutput()
 		requireMetadataExit(t, err)
-		if !bytes.Contains(output, []byte("unknown target 'unknown'")) {
-			t.Fatalf("missing unknown-target diagnostic: %s", output)
-		}
+		require.Contains(t, string(output), "unknown target 'unknown'")
 	})
 	t.Run("help without metadata", func(t *testing.T) {
+		t.Parallel()
 		output, err := command(t, filepath.Join(dir, "absent.json"), "--help").Output()
-		if err != nil || !bytes.HasPrefix(output, []byte("Usage: metadata ")) {
-			t.Fatalf("help output = %q, error = %v; want metadata usage", output, err)
-		}
+		require.NoError(t, err)
+		require.True(t, bytes.HasPrefix(output, []byte("Usage: metadata ")), "%s", output)
 	})
 }
 
 func requireMetadataExit(t *testing.T, err error) {
 	t.Helper()
-	if exitErr, ok := errors.AsType[*exec.ExitError](err); !ok || exitErr.ExitCode() != 1 {
-		t.Fatalf("metadata command = %v, want exit status 1", err)
-	}
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr)
+	require.Equal(t, 1, exitErr.ExitCode())
 }
