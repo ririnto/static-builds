@@ -51,7 +51,9 @@ See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintai
 
 ### Go-managed tools
 
-Use `go tool task test`, `go tool task fmt`, and `go tool task tidy`.
+To run only the Go tests, use `go tool task test`.
+To run only the Go linter, use `go tool task golangci-lint -- run ./...`.
+Use `go tool task fmt` to format Go code.
 Invoke managed tools through tool-named Task tasks with arguments after `--`.
 On macOS, Go-managed tools may compile dependencies that require system SDK headers through CGO.
 Export `SDKROOT=$(xcrun --show-sdk-path)` when the compiler or linker cannot locate the system SDK.
@@ -185,8 +187,6 @@ Publish through the feature branch and pull request rather than pushing changes 
 
 Explain in the task context, pull request, or related issue when existing guards remain because inversion requires artificial flags or deeper nesting.
 
-Run `go tool task test` for the retained command tests.
-The contributor check entrypoint includes these tests, Go lint through `go tool task golangci-lint -- run ./...`, and shell checks through `go tool task check:shfmt`.
 Target builds run their Dockerfile verify stages without per-target verify scripts or external runtime harnesses.
 The custom healthcheck module remains maintained production source.
 
