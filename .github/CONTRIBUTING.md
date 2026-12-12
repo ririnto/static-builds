@@ -39,6 +39,18 @@ The GitHub job also checks the GoReleaser configuration and runs `--version` on 
 Install the Node.js version supported by `package.json` and the pnpm version declared there for Node-side tooling.
 Install the Go version declared in `go.mod` for repository tasks and Go-managed contributor tools.
 Install Java 25 or a compatible Java runtime for `pnpm check:formal-verification`, which also runs through `pnpm check` and Git hooks.
+Install dependencies from the repository root with `pnpm install --frozen-lockfile` (see [Git hooks](#git-hooks)).
+
+For contributor validation, run `pnpm check` from the repository root.
+The checks exclude ignored build outputs and source caches and do not build targets or invoke release jobs.
+
+`pnpm fix` is optional and can rewrite files, including the generated statechart.
+If you apply fixes, review the diff and rerun `pnpm check`.
+Use the [package scripts](../package.json) for the individual checks and fixes.
+See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintaining the shared lint profile.
+
+### Go-managed tools
+
 Use `go tool task test`, `go tool task fmt`, and `go tool task tidy`.
 Invoke managed tools through tool-named Task tasks with arguments after `--`.
 On macOS, Go-managed tools may compile dependencies that require system SDK headers through CGO.
@@ -68,6 +80,9 @@ Use `go tool task check:shfmt` to check formatting and shell policy, and `go too
 Both tasks use two-space indentation and indent case labels.
 Tool tasks quote each CLI_ARGS_LIST element separately so argument boundaries remain explicit.
 Use `go tool task jsonnetfmt -- -i` to format the package pipeline and `go tool task jsonnetfmt -- --test` to check it.
+
+### Target builds and packaging
+
 `go tool task buildctl -- --help` exposes the same Go-managed BuildKit client used by the build task.
 Local container builds use compose.yaml with a golang-based non-root image and the upstream daemonless BuildKit script.
 Run `mkdir -p .cache dist`, `docker compose build build`, and `docker compose run --rm build <target>` from the repository root.
@@ -89,17 +104,6 @@ The job uses `--oci-worker-no-process-sandbox` because the container masks `/pro
 This runner-specific compromise differs from Compose, which keeps the process sandbox enabled.
 Self-managed GitLab runners should follow [GitLab's tailored seccomp guidance](https://docs.gitlab.com/ci/docker/using_buildkit/#rootless-build-fails-with-permission-errors) rather than changing security settings from job scripts.
 See the root README for [build configuration and invocation examples](../README.md#build-configuration).
-Run the checks from the repository root:
-
-```sh
-pnpm install --frozen-lockfile
-pnpm check
-pnpm fix
-```
-
-Use the [package scripts](../package.json) for the individual checks and fixes.
-The checks exclude ignored build outputs and source caches and do not build targets or invoke release jobs.
-See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintaining the shared lint profile.
 
 Check target mapping with `go tool task manifest -- get-target-from-tag <tag>` without creating a tag.
 Render a tag child pipeline with the Jsonnet `--tla-str release_tag=<tag>` argument and one explicit target.
