@@ -5,11 +5,15 @@ description: Run and maintain the repository's formal checks when changing model
 
 # Formal verification
 
-- [Branch downloads](references/branch-download/README.md) covers archive lock ownership and descriptor cleanup.
+Use the [branch download model](references/branch-download/README.md) for archive lock ownership and descriptor cleanup.
 
-Compare the changed implementation with the model's source mapping and assumptions.
-Run `pnpm check:formal-verification` from the repository root to check the models and their statecharts.
-After changing a model or its projection, run `pnpm generate:formal-verification` and review the resulting statechart.
+Compare the implementation with the model's assumptions and [source mapping](references/branch-download/source-map.md).
+Update the mapping when production boundaries change.
+
+Run commands from the repository root.
+After changing the model or its projection, run `pnpm generate:formal-verification`.
+If the Mermaid source changes or the SVG is stale, run `pnpm render:statecharts` and review the updated diagram.
+
+Run `pnpm check:formal-verification` to verify the model and both generated files.
 If TLC reports an invariant violation, read the counterexample in the check output.
 Use the source mapping to replay its actions through the affected production command.
-Update the source mapping when production boundaries change.

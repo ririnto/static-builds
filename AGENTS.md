@@ -61,13 +61,12 @@
 - Preserve existing model invariants when reorganizing files.
 - Separate Markdown paragraphs with blank lines.
 - Use lists for independent instructions and tables for comparisons.
-- Use a GitHub Alert for an essential condition or caution.
 - Preserve exact quotations, licenses, code, command output, and technical meaning.
 - Exclude generated and vendored material from mechanical prose edits.
 
 ## Verification and delivery
 
-- Follow [contributor procedures](.github/CONTRIBUTING.md) rather than maintaining a second command inventory here.
+- Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation, validation, and delivery.
 - Complete applicable checks before starting dependent work.
 - Reproduce failures through the affected production entrypoint and fix their causes.
 - Inspect exported binaries and archive members when changing build or packaging behavior.
