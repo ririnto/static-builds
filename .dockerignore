@@ -6,6 +6,9 @@
 .env
 .envrc
 .claude
+.agents
+.codex
+.codegraph
 .worktrees
 .tmp
 .cache-gh
