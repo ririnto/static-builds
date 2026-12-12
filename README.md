@@ -220,19 +220,23 @@ Each archive has a `.sha256` sidecar containing its SHA-256 checksum, not a cryp
 The sidecar contains exactly 64 hexadecimal characters, with no filename or trailing newline.
 These checksums describe the distributed archive and do not enforce checksums on downloaded upstream sources.
 
-To verify the example archive, run the following command from the repository root.
-Set `archive` to the path to your `.tgz` file if you used a different target or tag.
+To verify a local release offline, keep the archive and its matching checksum together.
+From the repository root, pass the target and archive path to the manifest command.
+The Go toolchain and module cache must already contain the dependencies for Task and the metadata command.
 
 ```sh
-(
-  set -e
-  archive=dist/packages/dnsmasq-dnsmasq-local.tgz
-  digest=$(shasum -a 256 <"$archive")
-  printf '%s' "${digest%% *}" | cmp - "$archive.sha256"
-)
+GOPROXY=off GOTOOLCHAIN=local go tool task manifest -- verify-release dnsmasq dist/packages/dnsmasq-dnsmasq-local.tgz
 ```
 
-The command exits with status `0` when the digests match and a nonzero status otherwise.
+The command checks the SHA-256 digest and requires exactly one regular file for each path in the target's `release_files`.
+It reads the archive without extracting files, running the packaged programs, or building the target.
+Keep the original `<target>-<tag>.tgz` name.
+The longest matching target name takes precedence, so an `nginx-upstream-healthcheck` archive cannot pass as `nginx`.
+
+Success prints `verified` followed by the path and exits with status zero.
+A missing or malformed file, checksum mismatch, ambiguous target, duplicate entry, or unexpected member produces a diagnostic on standard error and a nonzero exit status.
+Use the `metadata.json` from the release you are checking.
+If you already have the metadata executable, run `metadata verify-release <target> <archive>` beside that file without Task or the Go toolchain.
 
 Snapshot mode neither creates a tag nor publishes a release.
 Packaging entrypoints enable verbose output and use a six-hour GoReleaser timeout.

@@ -1,7 +1,12 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
+	"cmp"
+	"compress/gzip"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,6 +64,90 @@ func TestManifestQueries(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, bytes.HasPrefix(output, []byte("Usage: metadata ")), "%s", output)
 	})
+	t.Run("offline release verification", func(t *testing.T) {
+		t.Parallel()
+		const releaseMetadata = `{"nginx":{"release_files":["bin/tool","LICENSE"]},"nginx-healthcheck":{"release_files":["bin/tool","LICENSE"]}}`
+		const filename = "nginx-local.tgz"
+		const healthcheck = "nginx-healthcheck-local.tgz"
+		valid := releaseArchive(t, "bin/tool", "LICENSE")
+		for _, test := range []struct {
+			name, target, filename, metadata, checksum, wantError string
+			omitChecksum                                          bool
+			payload                                               []byte
+			args                                                  []string
+		}{
+			{name: "valid archive", target: "nginx", filename: filename, payload: valid},
+			{name: "longest target", target: "nginx-healthcheck", filename: healthcheck, payload: valid},
+			{name: "missing archive", target: "nginx", filename: filename, wantError: filename},
+			{name: "missing sidecar", target: "nginx", filename: filename, payload: valid, omitChecksum: true, wantError: ".sha256"},
+			{name: "checksum mismatch", target: "nginx", filename: filename, payload: valid, checksum: fmt.Sprintf("%064x", 0), wantError: "checksum mismatch"},
+			{name: "extra newline", target: "nginx", filename: filename, payload: valid, checksum: fmt.Sprintf("%x\n", sha256.Sum256(valid)), wantError: "invalid checksum"},
+			{name: "corrupt archive", target: "nginx", filename: filename, payload: []byte("corrupt archive"), wantError: "gzip header"},
+			{name: "truncated gzip", target: "nginx", filename: filename, payload: valid[:len(valid)-1], wantError: "gzip"},
+			{name: "second stream", target: "nginx", filename: filename, payload: bytes.Repeat(valid, 2), wantError: "unexpected data"},
+			{name: "duplicate member", target: "nginx", filename: filename, payload: releaseArchive(t, "bin/tool", "bin/tool", "LICENSE"), wantError: "duplicate archive member"},
+			{name: "unexpected member", target: "nginx", filename: filename, payload: releaseArchive(t, "bin/tool", "LICENSE", "extra.txt"), wantError: "unexpected archive member"},
+			{name: "missing member", target: "nginx", filename: filename, payload: releaseArchive(t, "bin/tool"), wantError: "missing archive member"},
+			{name: "wrong target", target: "nginx", filename: healthcheck, payload: valid, wantError: "belongs to target"},
+			{name: "ambiguous target", target: "nginx", filename: filename, metadata: `{"nginx":{},"nginx":{}}`, payload: valid, wantError: "ambiguous target"},
+			{name: "duplicate metadata", target: "nginx", filename: filename, metadata: `{"nginx":{"release_files":["bin/tool","LICENSE","LICENSE"]}}`, payload: valid, wantError: "duplicate release metadata"},
+			{name: "invalid path", target: "nginx", filename: filename, metadata: `{"nginx":{"release_files":["../tool"]}}`, payload: releaseArchive(t, "../tool"), wantError: "invalid release metadata path"},
+			{name: "unknown target", target: "unknown", filename: filename, payload: valid, wantError: "unknown target"},
+			{name: "empty tag", target: "nginx", filename: "nginx-.tgz", payload: valid, wantError: "expected archive"},
+			{name: "extra argument", args: []string{"verify-release", "nginx", filename, "extra"}, wantError: "extra"},
+			{name: "missing archive argument", args: []string{"verify-release", "nginx"}, wantError: "usage: metadata verify-release"},
+			{name: "extra query argument", args: []string{"get-env", "nginx", filename}, wantError: "unexpected archive argument"},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				metadataPath := filepath.Join(dir, "metadata.json")
+				metadata := cmp.Or(test.metadata, releaseMetadata)
+				require.NoError(t, os.WriteFile(metadataPath, []byte(metadata), 0600))
+				archivePath := filepath.Join(dir, test.filename)
+				args := test.args
+				if args == nil {
+					args = []string{"verify-release", test.target, archivePath}
+					if test.payload != nil {
+						require.NoError(t, os.WriteFile(archivePath, test.payload, 0600))
+					}
+					if !test.omitChecksum {
+						checksum := cmp.Or(test.checksum, fmt.Sprintf("%x", sha256.Sum256(test.payload)))
+						require.NoError(t, os.WriteFile(archivePath+".sha256", []byte(checksum), 0600))
+					}
+				}
+				cmd := command(t, metadataPath, args...)
+				var stderr bytes.Buffer
+				cmd.Stderr = &stderr
+				output, err := cmd.Output()
+				if test.wantError != "" {
+					require.Empty(t, output)
+					requireMetadataExit(t, err)
+					require.Contains(t, stderr.String(), test.wantError)
+					return
+				}
+				require.NoError(t, err)
+				require.Empty(t, stderr.String())
+				require.Equal(t, "verified "+archivePath+"\n", string(output))
+			})
+		}
+	})
+}
+
+func releaseArchive(t *testing.T, names ...string) []byte {
+	t.Helper()
+	var archive bytes.Buffer
+	gzipWriter := gzip.NewWriter(&archive)
+	tarWriter := tar.NewWriter(gzipWriter)
+	for _, name := range names {
+		data := []byte(name)
+		require.NoError(t, tarWriter.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(data)), Typeflag: tar.TypeReg}))
+		_, err := tarWriter.Write(data)
+		require.NoError(t, err)
+	}
+	require.NoError(t, tarWriter.Close())
+	require.NoError(t, gzipWriter.Close())
+	return archive.Bytes()
 }
 
 func requireMetadataExit(t *testing.T, err error) {

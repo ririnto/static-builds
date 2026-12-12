@@ -4,7 +4,9 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/alecthomas/kong"
 
@@ -13,8 +15,9 @@ import (
 
 func run(args []string) error {
 	var cli struct {
-		Command  string `arg:"" enum:"get-env,get-official-version,get-tag-prefix,get-target-from-tag,get-release-files,get-downloads" help:"Metadata query to execute."`
-		Argument string `arg:"" help:"Target name, or release tag for get-target-from-tag."`
+		Command  string  `arg:"" enum:"get-env,get-official-version,get-tag-prefix,get-target-from-tag,get-release-files,get-downloads,verify-release" help:"Metadata query to execute."`
+		Argument string  `arg:"" help:"Target name, or release tag for get-target-from-tag."`
+		Archive  *string `arg:"" optional:"" help:"Local <target>-<tag>.tgz for verify-release only."`
 	}
 	parser, err := kong.New(&cli, kong.Name("metadata"))
 	if err != nil {
@@ -22,6 +25,9 @@ func run(args []string) error {
 	}
 	if _, err := parser.Parse(args); err != nil {
 		return err
+	}
+	if cli.Command != "verify-release" && cli.Archive != nil {
+		return fmt.Errorf("unexpected archive argument for %s", cli.Command)
 	}
 	data, err := metadata.LoadDefault()
 	if err != nil {
@@ -40,6 +46,37 @@ func run(args []string) error {
 		return err
 	}
 	switch cli.Command {
+	case "verify-release":
+		if cli.Archive == nil || *cli.Archive == "" {
+			return fmt.Errorf("usage: metadata verify-release <target> <archive>")
+		}
+		archive := *cli.Archive
+		name, ok := strings.CutSuffix(filepath.Base(archive), ".tgz")
+		tag, matches := strings.CutPrefix(name, target.Name+"-")
+		if !ok || !matches || tag == "" {
+			return fmt.Errorf("expected archive %s-<tag>.tgz, got %q", target.Name, archive)
+		}
+		for i := range data.Targets {
+			other := &data.Targets[i]
+			if other == target {
+				continue
+			}
+			if other.Name == target.Name {
+				return fmt.Errorf("ambiguous target %q in metadata", target.Name)
+			}
+			if len(other.Name) > len(target.Name) && strings.HasPrefix(name, other.Name+"-") {
+				return fmt.Errorf("archive %q belongs to target %q, not %q", archive, other.Name, target.Name)
+			}
+		}
+		files, err := target.Files()
+		if err != nil {
+			return err
+		}
+		if err := verifyArchive(archive, files); err != nil {
+			return err
+		}
+		_, err = fmt.Println("verified", archive)
+		return err
 	case "get-env":
 		entries, err := target.Environment()
 		if err != nil {

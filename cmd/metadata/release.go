@@ -1,0 +1,168 @@
+package main
+
+import (
+	"archive/tar"
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"math"
+	"os"
+	"strings"
+)
+
+func verifyArchive(archive string, files []string) (err error) {
+	expected := make(map[string]bool, len(files))
+	for _, file := range files {
+		if file == "." || !fs.ValidPath(file) {
+			return fmt.Errorf("%q: invalid release metadata path %q", archive, file)
+		}
+		if _, exists := expected[file]; exists {
+			return fmt.Errorf("%q: duplicate release metadata member %q", archive, file)
+		}
+		expected[file] = false
+	}
+
+	checksum, err := readReleaseChecksum(archive + ".sha256")
+	if err != nil {
+		return err
+	}
+	file, err := openRegularReleaseFile(archive)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+
+	digest := sha256.New()
+	compressed := bufio.NewReader(io.TeeReader(file, digest))
+	contentsErr := verifyArchiveContents(compressed, expected)
+	if _, err := io.Copy(io.Discard, compressed); err != nil {
+		return fmt.Errorf("read archive %q: %w", archive, err)
+	}
+	if actual := digest.Sum(nil); !bytes.Equal(actual, checksum) {
+		return fmt.Errorf("%q: checksum mismatch, expected %x, got %x", archive, checksum, actual)
+	}
+	if contentsErr != nil {
+		return fmt.Errorf("%q: %w", archive, contentsErr)
+	}
+
+	for _, name := range files {
+		if !expected[name] {
+			return fmt.Errorf("%q: missing archive member %q", archive, name)
+		}
+	}
+	return nil
+}
+
+func readReleaseChecksum(path string) ([]byte, error) {
+	file, err := openRegularReleaseFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("open checksum: %w", err)
+	}
+
+	const checksumLength = sha256.Size * 2
+	encoded, readErr := io.ReadAll(io.LimitReader(file, checksumLength+1))
+	if err := errors.Join(readErr, file.Close()); err != nil {
+		return nil, fmt.Errorf("read checksum %q: %w", path, err)
+	}
+	if len(encoded) != checksumLength {
+		return nil, fmt.Errorf("invalid checksum %q: expected exactly %d hexadecimal digits", path, checksumLength)
+	}
+	checksum, err := hex.DecodeString(string(encoded))
+	if err != nil {
+		return nil, fmt.Errorf("invalid checksum %q: %w", path, err)
+	}
+	return checksum, nil
+}
+
+func openRegularReleaseFile(path string) (*os.File, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%q: expected a regular file", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	info, err = file.Stat()
+	if err != nil {
+		return nil, errors.Join(err, file.Close())
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.Join(fmt.Errorf("%q: expected a regular file", path), file.Close())
+	}
+	return file, nil
+}
+
+func verifyArchiveContents(compressed *bufio.Reader, expected map[string]bool) (err error) {
+	decoded, err := gzip.NewReader(compressed)
+	if err != nil {
+		return fmt.Errorf("read gzip header: %w", err)
+	}
+	defer func() { err = errors.Join(err, decoded.Close()) }()
+	decoded.Multistream(false)
+
+	if err := verifyTarMembers(decoded, expected); err != nil {
+		return err
+	}
+	var probe [1]byte
+	if _, err := io.ReadFull(decoded, probe[:]); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return fmt.Errorf("read gzip trailer: %w", err)
+		}
+		return errors.New("unexpected data after tar end marker")
+	}
+	if _, err := compressed.Peek(1); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return fmt.Errorf("read after gzip stream: %w", err)
+		}
+		return errors.New("unexpected data after gzip stream")
+	}
+	return nil
+}
+
+func verifyTarMembers(decoded io.Reader, expected map[string]bool) error {
+	const blockSize = 512
+	remaining := &io.LimitedReader{R: decoded, N: math.MaxInt64}
+	members := tar.NewReader(remaining)
+	var padding int64
+	for {
+		before := remaining.N
+		header, err := members.Next()
+		if errors.Is(err, io.EOF) {
+			if before-remaining.N != padding+2*blockSize {
+				return errors.New("invalid tar end marker")
+			}
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read tar header: %w", err)
+		}
+		if header.Typeflag != tar.TypeReg || header.Linkname != "" {
+			return fmt.Errorf("archive member %q must be a regular file", header.Name)
+		}
+		for key := range header.PAXRecords {
+			if strings.HasPrefix(key, "GNU.sparse.") {
+				return fmt.Errorf("archive member %q must be a regular file", header.Name)
+			}
+		}
+		if seen, exists := expected[header.Name]; !exists {
+			return fmt.Errorf("unexpected archive member %q", header.Name)
+		} else if seen {
+			return fmt.Errorf("duplicate archive member %q", header.Name)
+		}
+		expected[header.Name] = true
+		if _, err := io.Copy(io.Discard, members); err != nil {
+			return fmt.Errorf("read archive member %q: %w", header.Name, err)
+		}
+		padding = (blockSize - header.Size%blockSize) % blockSize
+	}
+}
