@@ -6,19 +6,17 @@
     "build": "run-s \"download {1}\" \"build:compile {@} --output type=local,dest=dist/{1}\" \"build:package {1} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate\" --",
     "build:compile": "go tool task build:musl --",
     "build:package": "go tool task goreleaser --",
-    "check": "run-p check:go check:node",
+    "check": "run-p check:*",
     "check:formal-verification": "pnpm --filter @static-builds/formal-verification check",
-    "check:go": "go tool task check-go NILAWAY_GOGC=200",
     "check:go-mod": "go tool task tidy -- -diff",
     "check:golangci-lint": "go tool task golangci-lint -- run ./...",
     "check:jsonnetfmt": "go tool task jsonnetfmt -- --test",
     "check:markdownlint-cli2": "markdownlint-cli2",
-    "check:nilaway": "go tool task nilaway -- ./...",
-    "check:node": "run-p \"check:!(go|go-mod|golangci-lint|jsonnetfmt|nilaway|node|shfmt|test)\"",
+    "check:nilaway": "go tool task nilaway NILAWAY_GOGC=200 -- ./...",
     "check:shfmt": "go tool task check:shfmt",
-    "check:test": "go tool task test",
-    "check:test-markdown-rules": "node --test rules/markdown-profile.test.ts",
-    "check:test-workflow-input-defaults": "node --test tests/workflow-input-defaults.test.ts",
+    "check:test": "run-p check:test:*",
+    "check:test:go": "go tool task test",
+    "check:test:node": "node --test rules/markdown-profile.test.ts tests/workflow-input-defaults.test.ts",
     "check:typescript": "tsc --noEmit",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
@@ -32,8 +30,6 @@
     "fix:ultracite": "ultracite fix",
     "generate": "run-p generate:*",
     "generate:formal-verification": "pnpm --filter @static-builds/formal-verification generate",
-    "pre-commit": "run-s check",
-    "pre-push": "run-s check",
     "prepare": "husky",
     "render:statecharts": "pnpm --filter @static-builds/formal-verification render:statecharts",
     "tasks": "go tool task"
@@ -56,5 +52,5 @@
   "engines": {
     "node": "^24.22.3"
   },
-  "packageManager": "pnpm@12.21.0"
+  "packageManager": "pnpm@12.29.0"
 }

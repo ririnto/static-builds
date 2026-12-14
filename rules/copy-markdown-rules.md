@@ -49,7 +49,7 @@ Run Markdownlint and the copied rule tests.
 
 ```sh
 pnpm check:markdownlint-cli2
-pnpm check:test-markdown-rules
+node --test rules/markdown-profile.test.ts
 ```
 
 Copy `scripts/check-typescript-scripts.ts` and `scripts/typescript-script-allowlist.json` with the profile's `check:typescript-scripts` package script.

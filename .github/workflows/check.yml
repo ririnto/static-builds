@@ -9,9 +9,9 @@ permissions:
 
 jobs:
   tooling:
-    name: Go tooling checks
+    name: Contributor checks
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -24,24 +24,8 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Check Go tooling
-        run: go tool task check-go
-
-      - name: Check release tooling
-        run: |-
-          go tool task goreleaser -- coredns check
-          go tool task buildctl -- --version
-          go tool buildkitd --version
-
-  node:
-    name: Node and formal checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+      - name: Warm the Go build cache for parallel Task invocations
+        run: go tool task --version
 
       - name: Set up Node
         uses: actions/setup-node@v7
@@ -62,5 +46,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check Node tooling and formal models
-        run: pnpm check:node
+      - name: Run contributor checks
+        run: pnpm check
+
+      - name: Check release tooling
+        run: |-
+          go tool task goreleaser -- coredns check
+          go tool task buildctl -- --version
+          go tool buildkitd --version
