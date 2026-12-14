@@ -14,7 +14,7 @@ Use a GitHub Alert for an essential condition or caution.
 
 ### Contributor validation
 
-The [GitHub validation workflow](workflows/check.yml) runs the Go and Node check groups in separate jobs without building targets or publishing releases.
+The [GitHub validation workflow](workflows/check.yml) runs `pnpm check` without building targets or publishing releases.
 The separate [build validation workflow](workflows/validate-builds.yml) runs nonpublishing GoReleaser snapshots on build-relevant pull requests, using native amd64 for every metadata target and native arm64 for all except Vector's fixed x86_64 archive.
 Each matrix job downloads sources, builds and packages them in an isolated checkout and distribution directory, then uploads an architecture-named package without sharing release caches or credentials.
 GitLab starts branch child pipelines automatically and offers an optional manual build for each target.
@@ -22,10 +22,9 @@ GitLab tag releases run automatically.
 GitLab Go jobs use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior honoring the `go.mod` directive.
 The GitLab package component invokes GoReleaser, after the shared rootless Task driver completes without Docker-in-Docker.
 GitLab reuses signed APK downloads in its declared `APK_CACHE_DIR`, isolated by runner, while refreshing repository indexes on every job.
-The local contributor hooks run both check groups through `pnpm check`.
 The GitHub validation workflow runs on pull requests and manual requests.
-GitHub and GitLab run the following checks through `go tool task check-go`.
-GitLab completes these checks before generating its package pipeline.
+GitHub runs each of the following Task checks through `pnpm check`.
+GitLab runs the same checks through `go tool task check-go` before generating its package pipeline.
 
 - Go module checks
 - Go tests
@@ -51,6 +50,7 @@ See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintai
 
 ### Go-managed tools
 
+Run `pnpm check:test` for the Go and Node test suites together or `pnpm check:test:node` for the Node tests alone.
 To run only the Go tests, use `go tool task test`.
 To run only the Go linter, use `go tool task golangci-lint -- run ./...`.
 Use `go tool task fmt` to format Go code.
@@ -164,8 +164,7 @@ Do not add audit exclusions or change lint rules to hide findings.
 
 Dependency installation runs Husky's `prepare` script in this checkout.
 Husky installs the tracked `.husky/pre-commit` and `.husky/pre-push` hooks through `.husky/_`.
-The hooks invoke `pnpm pre-commit` and `pnpm pre-push` respectively.
-Both scripts run the complete contributor checks and block Git operations when a check fails.
+Both hooks run `pnpm check` and block Git operations when a check fails.
 Install the documented native tools before committing or pushing.
 Preserve existing hook owners through reviewed composition when adopting these hooks in an existing checkout.
 
