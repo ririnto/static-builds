@@ -461,12 +461,14 @@ await suite("R35", { concurrency: 2 }, async () => {
       );
     });
   });
+
   await test("ignores custom values and calls left to review", async () => {
     assert.deepEqual(
       await jsonOutput({ ...literal.files, ...reviewInputs }, 0),
       []
     );
   });
+
   await test("diagnostic output", async (t) => {
     const findings = Map.groupBy(await jsonOutput(files, 1), (entry) =>
       "file" in entry ? entry.file : undefined
@@ -493,6 +495,7 @@ await suite("R35", { concurrency: 2 }, async () => {
       new Set([literal.file, alias.file, continuation.file])
     );
   });
+
   await test("reports plain diagnostics on stderr through the last workflow", async () => {
     const { stdout, stderr } = await cli(files, 1);
     assert.equal(stdout, "");

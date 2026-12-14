@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
+const extensions = [".cjs", ".js", ".jsx", ".mjs"];
 const allowlist: unknown = JSON.parse(
   readFileSync(
     new URL("typescript-script-allowlist.json", import.meta.url),
@@ -15,7 +16,7 @@ if (
   Array.isArray(allowlist) ||
   Object.entries(allowlist).some(
     ([file, reason]) =>
-      !(file.endsWith(".cjs") || file.endsWith(".mjs")) ||
+      !extensions.some((extension) => file.endsWith(extension)) ||
       typeof reason !== "string" ||
       reason.trim() === ""
   )
@@ -34,8 +35,7 @@ const files = execFileSync(
     "--exclude-standard",
     "-z",
     "--",
-    "*.cjs",
-    "*.mjs"
+    ...extensions.map((extension) => `*${extension}`)
   ],
   { encoding: "utf-8" }
 );

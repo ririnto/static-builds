@@ -16,7 +16,7 @@
     "check:shfmt": "go tool task check:shfmt",
     "check:test": "run-p check:test:*",
     "check:test:go": "go tool task check:test:go",
-    "check:test:node": "node --test rules/markdown-profile.test.ts tests/workflow-input-defaults.test.ts",
+    "check:test:node": "node --test rules/markdown-profile.test.ts tests/*.test.ts",
     "check:typescript": "tsc --noEmit",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
