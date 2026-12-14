@@ -967,8 +967,8 @@ Selected release contents:
 - GitLab branch package builds retain artifacts without publishing Releases.
 - Tag publishers copy the archive from the successful package job before GoReleaser cleans its output directory and recomputes the archive checksum.
 - GoReleaser uploads the archive and checksum as generic packages and links them from the GitLab Release.
-- GitLab contributor validation invokes Go tests, golangci-lint, shell formatting, and Jsonnet checks through `go tool task`.
-- The Node, pnpm, and Java contributor checks run in local hooks only.
+- GitLab runs `go tool task check:go` for Go module checks, Go tests, golangci-lint, NilAway, shell formatting, and Jsonnet formatting.
+- GitHub and local hooks run `pnpm check`, which also covers Node and Java tooling.
 - The package component installs fuse-overlayfs, runc, RootlessKit, and UID mapping helpers from Alpine packages.
 - GitLab declares `APK_CACHE_DIR` in CI variables and caches signed APK files under `.cache/apk/` with a runner-isolated cache key.
 - Each job refreshes repository indexes while installing packages, and caches neither indexes nor installed system directories.

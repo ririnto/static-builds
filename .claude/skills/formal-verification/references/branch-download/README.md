@@ -32,5 +32,5 @@ TLC generated 50 states, found 20 distinct states, and completed at depth 5 with
 The chart projects 49 explored transitions into six display states and ten arrows.
 It hides 25 transitions within a display state.
 
-Run `go tool task test` to exercise observable downloader behavior through the downloader command.
+Run `go tool task check:test:go` to exercise observable downloader behavior through the downloader command.
 Use a dedicated reproduction for real transport deadlines, filesystem changes, or process-tree termination.

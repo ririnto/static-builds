@@ -24,7 +24,7 @@ The GitLab package component invokes GoReleaser, after the shared rootless Task 
 GitLab reuses signed APK downloads in its declared `APK_CACHE_DIR`, isolated by runner, while refreshing repository indexes on every job.
 The GitHub validation workflow runs on pull requests and manual requests.
 GitHub runs each of the following Task checks through `pnpm check`.
-GitLab runs the same checks through `go tool task check-go` before generating its package pipeline.
+GitLab runs the same checks through `go tool task check:go` before generating its package pipeline.
 
 - Go module checks
 - Go tests
@@ -50,11 +50,12 @@ See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintai
 
 ### Go-managed tools
 
-Run `pnpm check:test` for the Go and Node test suites together or `pnpm check:test:node` for the Node tests alone.
-To run only the Go tests, use `go tool task test`.
-To run only the Go linter, use `go tool task golangci-lint -- run ./...`.
+Run `pnpm check:test` for both test suites, `pnpm check:test:go` for Go, or `pnpm check:test:node` for Node.
+To select Go tests, pass flags after `--`, as in `go tool task check:test:go -- -run TestManifestQueries`.
+With `go tool task check:go`, only the Go tests receive those flags.
+Run `go tool task check:golangci-lint` or `go tool task check:nilaway` to analyze all Go packages.
+Arguments after `--` replace each analyzer's defaults, as in `go tool task check:golangci-lint -- run ./cmd/...`.
 Use `go tool task fmt` to format Go code.
-Invoke managed tools through tool-named Task tasks with arguments after `--`.
 On macOS, Go-managed tools may compile dependencies that require system SDK headers through CGO.
 Export `SDKROOT=$(xcrun --show-sdk-path)` when the compiler or linker cannot locate the system SDK.
 The following tools are managed through the root `go.mod`:
@@ -69,19 +70,21 @@ The following tools are managed through the root `go.mod`:
 - buildctl
 - buildkitd
 
-`go tool task tidy` updates the root `go.mod` and `go.sum`.
+`go tool task check:go-mod` reports changes to `go.mod` and `go.sum` without writing them.
+`go tool task tidy` applies those changes.
 GoReleaser's test dependency Dockertest still imports `github.com/opencontainers/runc/libcontainer/user`, a package removed from runc.
 The root module resolves the old import to an earlier release of `github.com/moby/sys/user`.
 BuildKit uses the canonical import path, and Go rejects using the same module version under both paths.
 
 Kong parses the download and metadata command arguments and provides their help output.
-NilAway checks repository packages through `go tool task nilaway -- ./...`.
 
 The Taskfile selects tracked shell scripts and contributor hooks with NUL-delimited Git output and invokes shfmt through typed-list Task iteration.
 Use `go tool task check:shfmt` to check formatting and shell policy, and `go tool task fix:shfmt` to apply formatting.
 Both tasks use two-space indentation and indent case labels.
 Tool tasks quote each CLI_ARGS_LIST element separately so argument boundaries remain explicit.
-Use `go tool task jsonnetfmt -- -i` to format the package pipeline and `go tool task jsonnetfmt -- --test` to check it.
+
+Run `go tool task check:jsonnetfmt` to check the [shell policy](../rules/prefer-echo.jsonnet) and the GitLab package pipeline.
+Use `go tool task fix:jsonnetfmt` to format both files or `go tool task jsonnetfmt -- -i` to format only the pipeline.
 
 ### Target builds and packaging
 
