@@ -1,6 +1,7 @@
 {
   "extends": "@tsconfig/node-lts/tsconfig.json",
   "compilerOptions": {
+    "lib": ["ES2024", "ES2025.Iterator"],
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
