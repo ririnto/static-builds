@@ -143,7 +143,11 @@ They leave gaps containing comments alone and ignore shadowed names, dynamic pro
 Inside functions, keep blank lines out of executable code except after a directive prologue and between sibling registrations in a suite.
 Blank lines inside comments and template text are preserved.
 `oxlint.config.ts` enables type-aware lint for both `check:ultracite` and `fix:ultracite`.
-`check:typescript` checks those TypeScript files through `tsconfig.json` and the Node LTS compiler preset.
+
+Run `pnpm check:typecheck` to check the root project's `.ts`, `.tsx`, `.mts`, and `.cts` files.
+Run `pnpm --filter @static-builds/formal-verification check:typecheck` to check the formal verification package's `.ts` files.
+Each package's `tsconfig.json` uses the Node LTS preset, enables `noEmit`, and includes dotfiles and files in hidden directories.
+The root project excludes the formal verification package and the `.agents/skills` symlink so `pnpm check` type-checks each project once.
 
 | Pillar | Effective enforcement | Applicable scope and rationale |
 | --- | --- | --- |

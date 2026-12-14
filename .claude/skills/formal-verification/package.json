@@ -6,7 +6,7 @@
     "check": "run-p check:*",
     "check:branch-download": "node scripts/branch-download/statechart.ts --check",
     "check:layout": "node scripts/check-layout.ts",
-    "check:typescript": "tsc --noEmit",
+    "check:typecheck": "tsc",
     "fix": "run-p fix:*",
     "fix:branch-download": "pnpm generate:branch-download",
     "generate": "run-p generate:*",

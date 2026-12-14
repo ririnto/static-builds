@@ -4,5 +4,13 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "**/.*/**/*.ts", "**/.*.ts", "**/.*/**/.*.ts"],
+  "exclude": [
+    "**/.cache",
+    "**/.cache-gh",
+    "**/.git",
+    "**/.out",
+    "**/.tmp",
+    "**/.worktrees"
+  ]
 }
