@@ -54,7 +54,7 @@ func (fixture taskFixture) task(t *testing.T, args ...string) *exec.Cmd {
 
 func TestShellCheckPrefersEchoForPlainOutput(t *testing.T) {
 	t.Parallel()
-	fixture := newTaskFixture(t, ".editorconfig")
+	fixture := newTaskFixture(t, ".editorconfig", "rules/prefer-echo.jsonnet")
 
 	const controls = `echo 'Ready'
 printf '%s' 'Ready'
@@ -81,4 +81,22 @@ printf '%s\n' "All done"
 	require.Equal(t, 2, strings.Count(string(output), "R32/prefer-echo"), "%s", output)
 	require.Contains(t, string(output), "output.sh:13: R32/prefer-echo")
 	require.Contains(t, string(output), "output.sh:14: R32/prefer-echo")
+}
+
+func TestShellPolicyFormatting(t *testing.T) {
+	t.Parallel()
+	fixture := newTaskFixture(t, ".gitlab/ci/package-pipeline.gitlab-ci.jsonnet")
+	const policy = "rules/prefer-echo.jsonnet"
+	unformatted := []byte("{  }\n")
+	fixture.write(t, policy, unformatted)
+
+	output, err := fixture.task(t, "check:jsonnetfmt").CombinedOutput()
+	require.Error(t, err, "%s", output)
+	require.Contains(t, string(output), policy)
+	content, err := os.ReadFile(filepath.Join(fixture.root, policy))
+	require.NoError(t, err)
+	require.Equal(t, unformatted, content)
+
+	mustRunFixtureCommand(t, fixture.task(t, "fix:jsonnetfmt"))
+	mustRunFixtureCommand(t, fixture.task(t, "check:jsonnetfmt"))
 }

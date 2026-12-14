@@ -115,33 +115,34 @@ tasks:
     cmds:
       - go tool jsonnetfmt {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}.gitlab/ci/package-pipeline.gitlab-ci.jsonnet
 
-  check-go:
-    desc: Run the contributor Go checks using one Task invocation
+  check:go:
+    desc: Run all Go-managed contributor checks (-- [go test flags...])
     deps:
-      - task: nilaway
-        vars:
-          CLI_ARGS_LIST:
-            ref: 'list "./..."'
-          NILAWAY_GOGC: '{{.NILAWAY_GOGC | default ""}}'
-      - task: test
-      - task: golangci-lint
-        vars:
-          CLI_ARGS_LIST:
-            ref: 'list "run" "./..."'
-      - task: tidy
-        vars:
-          CLI_ARGS_LIST:
-            ref: 'list "-diff"'
+      - task: check:nilaway
+        vars: { CLI_ARGS_LIST: [] }
+      - check:test:go
+      - task: check:golangci-lint
+        vars: { CLI_ARGS_LIST: [] }
+      - check:go-mod
       - check:shfmt
-      - task: jsonnetfmt
-        vars:
-          CLI_ARGS_LIST:
-            ref: 'list "--test"'
+      - check:jsonnetfmt
 
-  test:
-    desc: Test Go commands
+  check:test:go:
+    desc: Run Go tests (-- [go test flags...])
     cmds:
       - go test ./... {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
+
+  check:golangci-lint:
+    desc: Lint Go source (-- [golangci-lint args...])
+    cmds:
+      - go tool golangci-lint {{range .CLI_ARGS_LIST | default (list "run" "./...")}}{{. | shellQuote}} {{end}}
+
+  check:nilaway:
+    desc: Check Go packages for potential nil dereferences (-- [nilaway args...])
+    cmds:
+      - |-
+        {{if .NILAWAY_GOGC}}export GOGC=${GOGC-{{.NILAWAY_GOGC | shellQuote}}}
+        {{end}}go tool nilaway {{range .CLI_ARGS_LIST | default (list "./...")}}{{. | shellQuote}} {{end}}
 
   fmt:
     desc: Format Go source
@@ -152,6 +153,25 @@ tasks:
     desc: Tidy the root Go module
     cmds:
       - go mod tidy {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
+
+  check:go-mod:
+    desc: Check the root Go module without rewriting go.mod or go.sum
+    cmds:
+      - go mod tidy -diff
+
+  check:jsonnetfmt:
+    desc: Check Jsonnet formatting
+    cmds:
+      - task: jsonnetfmt
+        vars:
+          CLI_ARGS_LIST: ["--test", "rules/prefer-echo.jsonnet"]
+
+  fix:jsonnetfmt:
+    desc: Format the GitLab package pipeline and shell policy
+    cmds:
+      - task: jsonnetfmt
+        vars:
+          CLI_ARGS_LIST: ["-i", "rules/prefer-echo.jsonnet"]
 
   check:shfmt:
     desc: Check maintained shell script formatting and policy
@@ -176,44 +196,6 @@ tasks:
         sh: git ls-files -z '*.sh' '.husky/pre-*'
       SHELL_FILES:
         ref: 'splitList "\x00" .SHELL_PATHS | compact'
-      PREFER_ECHO: |-
-        local lines = std.split(std.extVar('source'), '\n');
-        local alnum = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        local plain(text) =
-          text != '' && std.member(alnum, text[0]) &&
-          std.all([std.member(alnum + ' .,:_/-', ch) for ch in std.stringChars(text)]);
-        local literal(word) =
-          if std.length(word) > 1 && std.member(["'", '"'], word[0]) &&
-             std.endsWith(word, word[0])
-          then std.substr(word, 1, std.length(word) - 2)
-          else '';
-        local matches(stmt) =
-          local args = std.get(stmt.Cmd, 'Args', []);
-          if std.get(stmt.Cmd, 'Type') != 'CallExpr' || stmt.Pos.Line != stmt.End.Line ||
-             !std.member([2, 3], std.length(args))
-          then false
-          else
-            local line = lines[stmt.Pos.Line - 1];
-            local span(start, end) = std.substr(line, start.Col - 1, end.Col - start.Col);
-            local words = [span(arg.Pos, arg.End) for arg in args];
-            local fmt = literal(words[1]);
-            words[0] == 'printf' &&
-            span(args[0].Pos, args[std.length(args) - 1].End) == std.stripChars(line, ' \t') &&
-            (if std.length(words) == 2 then
-               std.endsWith(fmt, '\\n') && plain(std.substr(fmt, 0, std.length(fmt) - 2))
-             else fmt == '%s\\n' && plain(literal(words[2])));
-        local reports(node) =
-          if std.isArray(node) then std.flatMap(reports, node)
-          else if !std.isObject(node) ||
-                  std.member(['BinaryCmd', 'CmdSubst', 'ProcSubst'], std.get(node, 'Type', ''))
-          then []
-          else
-            (if std.objectHas(node, 'Cmd') && matches(node) then [node.Pos.Line] else []) +
-            std.flatMap(reports, std.objectValues(node));
-        std.join('\n', [
-          '%s:%d: R32/prefer-echo: Use echo for this plain printf line.' % [std.extVar('path'), line]
-          for line in reports(std.extVar('tree'))
-        ])
     cmds:
       - for:
           var: SHELL_FILES
@@ -226,7 +208,7 @@ tasks:
             diagnostics=$(
               go tool shfmt --to-json --filename "$file" < "$file" |
                 go tool jsonnet -S --ext-str "path=$file" --ext-str-file "source=$file" \
-                  --ext-code-file tree=/dev/stdin -e {{.PREFER_ECHO | shellQuote}}
+                  --ext-code-file tree=/dev/stdin rules/prefer-echo.jsonnet
             )
             if [ -n "$diagnostics" ]; then
               echo "$diagnostics" >&2
@@ -236,15 +218,3 @@ tasks:
             exit 1
           fi
           {{end}}
-
-  golangci-lint:
-    desc: Lint Go source
-    cmds:
-      - go tool golangci-lint {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
-
-  nilaway:
-    desc: Analyze repository Go packages for potential nil dereferences
-    cmds:
-      - |-
-        {{if .NILAWAY_GOGC}}export GOGC=${GOGC-{{.NILAWAY_GOGC | shellQuote}}}
-        {{end}}go tool nilaway {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}
