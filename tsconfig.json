@@ -4,5 +4,16 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["**/*"]
+  "include": ["**/*", "**/.*/**/*", "**/.*", "**/.*/**/.*"],
+  "exclude": [
+    ".agents/skills/**",
+    ".claude/skills/formal-verification",
+    ".claude/worktrees",
+    "**/.cache",
+    "**/.cache-gh",
+    "**/.git",
+    "**/.out",
+    "**/.tmp",
+    "**/.worktrees"
+  ]
 }
