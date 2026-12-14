@@ -122,7 +122,8 @@ Dockerfiles copy explicit target inputs and release packaging selects only metad
 
 ### Contributor toolchain standards
 
-The JavaScript and TypeScript lint, formatter, and compiler configurations form one contributor-tooling group.
+Write contributor tools, configuration modules, and tests in TypeScript.
+`pnpm check:typescript-scripts` checks tracked and unignored JavaScript files for [documented host requirements](../rules/copy-markdown-rules.md).
 `oxlint.config.ts` extends `ultracite/oxlint/core` and preserves its environment, ignore patterns, rules, and test overrides.
 The preset supplies these native plugins:
 
@@ -134,8 +135,13 @@ The preset supplies these native plugins:
 - JSDoc
 - Node
 - Promise
+
 The same configuration loads repository-owned plugins from `plugins/` to check function-body spacing and adjacent test registrations without replacing the base rules.
-The test spacing rule recognizes registrations imported from Vitest, Jest globals, and Bun, but does not recognize `node:test` registrations.
+Separate adjacent tests, suites, and lifecycle hooks with one blank line at module scope or directly inside a suite callback.
+The spacing rules follow imports from `node:test`, `vitest`, `@jest/globals`, and `bun:test`, including aliases, namespace members, and the Node default export.
+They leave gaps containing comments alone and ignore shadowed names, dynamic properties, and unrelated calls such as `t.test()`.
+Inside functions, keep blank lines out of executable code except after a directive prologue and between sibling registrations in a suite.
+Blank lines inside comments and template text are preserved.
 `oxlint.config.ts` enables type-aware lint for both `check:ultracite` and `fix:ultracite`.
 `check:typescript` checks those TypeScript files through `tsconfig.json` and the Node LTS compiler preset.
 

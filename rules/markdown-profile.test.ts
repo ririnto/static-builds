@@ -134,7 +134,7 @@ await test("reports sentence and clause joins without rewriting Markdown", () =>
   strictEqual(applyFixes(invalid, errors), invalid);
 });
 
-await test("requires a reason for each CommonJS or ESM script", () => {
+await test("requires a reason for each JavaScript file", () => {
   using dir = fs.mkdtempDisposableSync(path.join(tmpdir(), "scripts-"));
   const local = (file: string) => path.join(dir.path, file);
   const options = { cwd: dir.path, env: { PATH: process.env.PATH } };
@@ -158,17 +158,27 @@ await test("requires a reason for each CommonJS or ESM script", () => {
   const paths = () => check(1).match(quotedPath)?.toSorted();
   git("init", "--quiet");
   check();
-  for (const file of ["host adapter.cjs", "new.mjs"]) {
+  for (const file of ["host adapter.cjs", "new.mjs", "tool.js", "view.jsx"]) {
     fs.writeFileSync(local(file), "");
   }
-  git("add", "--", "host adapter.cjs");
-  deepStrictEqual(paths(), ['"host adapter.cjs"', '"new.mjs"']);
+  git("add", "--", "host adapter.cjs", "tool.js");
+  deepStrictEqual(paths(), [
+    '"host adapter.cjs"',
+    '"new.mjs"',
+    '"tool.js"',
+    '"view.jsx"'
+  ]);
   fs.writeFileSync(
     local(allowlist),
-    '{"host adapter.cjs":"The host loads CommonJS adapters."}'
+    JSON.stringify({
+      "host adapter.cjs": "The host loads CommonJS adapters.",
+      "tool.js": "The runner loads this exact filename."
+    })
   );
-  deepStrictEqual(paths(), ['"new.mjs"']);
-  fs.rmSync(local("new.mjs"));
+  deepStrictEqual(paths(), ['"new.mjs"', '"view.jsx"']);
+  for (const file of ["new.mjs", "view.jsx"]) {
+    fs.rmSync(local(file));
+  }
   check();
   fs.writeFileSync(local(allowlist), '{"host adapter.cjs":" "}');
   match(check(1), /nonempty reasons/u);

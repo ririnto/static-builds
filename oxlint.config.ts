@@ -18,19 +18,6 @@ export default defineConfig({
     }
   ],
   options: { typeAware: true },
-  overrides: [
-    {
-      files: ["**/*.{js,jsx,mjs,cjs}"],
-      rules: {
-        "jsdoc/require-param": "deny",
-        "jsdoc/require-param-name": "deny",
-        "jsdoc/require-param-type": "deny",
-        "jsdoc/require-returns": "deny",
-        "jsdoc/require-returns-description": "allow",
-        "jsdoc/require-returns-type": "deny"
-      }
-    }
-  ],
   rules: {
     "oxc/no-accumulating-spread": "deny",
     "style-blank-lines/no-blank-lines-in-functions": "deny",

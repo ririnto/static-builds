@@ -54,5 +54,5 @@ node --test rules/markdown-profile.test.ts
 
 Copy `scripts/check-typescript-scripts.ts` and `scripts/typescript-script-allowlist.json` with the profile's `check:typescript-scripts` package script.
 Run `pnpm check:typescript-scripts` from the target project root in a Git checkout.
-The check reports `.cjs` and `.mjs` paths in the Git index or unignored working tree.
+The check reports `.js`, `.jsx`, `.cjs`, and `.mjs` paths in the Git index or unignored working tree.
 For a host that requires one of those extensions, record the exact project-relative path and a nonempty reason in the allowlist.
