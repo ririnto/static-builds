@@ -20,7 +20,7 @@
     "check:typecheck": "tsc",
     "check:typescript-scripts": "node scripts/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
-    "check:workflow-input-defaults": "node rules/workflow-input-defaults.ts",
+    "check:workflow-input-defaults": "node .github/scripts/workflow-input-defaults.ts",
     "download": "go tool task download --",
     "fix": "run-p fix:*",
     "fix:formal-verification": "pnpm --filter @static-builds/formal-verification fix",

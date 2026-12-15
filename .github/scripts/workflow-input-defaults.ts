@@ -18,7 +18,7 @@ import {
 } from "yaml";
 import type { Alias, Document, Node, YAMLMap } from "yaml";
 
-import metadata from "../.github/action-inputs.json" with { type: "json" };
+import metadata from "./action-inputs.json" with { type: "json" };
 
 interface ApprovedAction {
   readonly inputs: Readonly<
