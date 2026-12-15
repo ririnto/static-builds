@@ -48,6 +48,9 @@ If you apply fixes, review the diff and rerun `pnpm check`.
 Use the [package scripts](../package.json) for the individual checks and fixes.
 See the [Markdown rule copy guide](../rules/copy-markdown-rules.md) when maintaining the shared lint profile.
 
+Run `pnpm check:workflow-input-defaults` to find redundant GitHub Actions inputs.
+Use `--repository <path>` to check another checkout against the [action defaults](scripts/action-inputs.json) bundled with the [checker](scripts/workflow-input-defaults.ts).
+
 ### Go-managed tools
 
 Run `pnpm check:test` for both test suites, `pnpm check:test:go` for Go, or `pnpm check:test:node` for Node.

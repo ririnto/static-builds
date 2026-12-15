@@ -428,6 +428,7 @@ await suite("R35", { concurrency: 2 }, async () => {
   const alias = aliasCases();
   const continuation = continuationCases();
   const files = {
+    ".github/scripts/action-inputs.json": "{}",
     ...literal.files,
     [literal.file]: literal.findings,
     ...alias.files,
@@ -485,7 +486,7 @@ await suite("R35", { concurrency: 2 }, async () => {
         new Set(alias.expected)
       );
     });
-    await t.test("continues after documents without invocations", () => {
+    await t.test("uses bundled defaults after empty workflows", () => {
       assert.deepEqual(findings.get(continuation.file), [
         continuation.expected
       ]);
