@@ -4,7 +4,7 @@ function(release_tag='')
   local targetFilter = std.extVar('target');
 
   local versionSuffix =
-    if std.length(branch) > 0 && std.startsWith(branch, 'feature/')
+    if branch != '' && branch != 'main'
     then '-beta'
     else '';
 

@@ -25,7 +25,7 @@ The model does not prove download integrity, retry liveness, or concurrent publi
 | Docker artifact | Source, configure, compile, install, static verification, final copy. | Each target's final stage depends on its verify stage. |
 | GitHub release | Resolve tag, validate version, build, scan, package, upload, publish. | `.github/workflows/template-release.yml` publishes only after the release job succeeds. |
 | Release retry | Existing release or missing release, asset replacement or release creation. | GoReleaser owns release creation and asset replacement through `.goreleaser.yaml`. |
-| GitLab package | Eligible branch, generated configuration, manual trigger, child build, artifacts. | `.gitlab-ci.yaml` permits package generation on `main` and `feature/*`. |
+| GitLab package | Branch pipeline, generated configuration, automatic child pipeline, manual build, artifacts. | Every branch offers manual builds and only `main` omits the `-beta` suffix. |
 | Contributor hooks | Git operation, checks, success or blocked operation. | Both tracked hooks invoke the complete contributor checks. |
 
 Static verification checks metadata-selected release executables, including Apache HTTPd's `rotatelogs`.
