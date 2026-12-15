@@ -30,6 +30,9 @@ func TestGitLabPackagePipeline(t *testing.T) {
 	}{
 		{name: "main", branch: "main", policy: "manual"},
 		{name: "feature", branch: "feature/package-smoke", suffix: "-beta", policy: "manual"},
+		{name: "plain", branch: "plain", suffix: "-beta", policy: "manual"},
+		{name: "nested", branch: "codex/topic", suffix: "-beta", policy: "manual"},
+		{name: "no branch", policy: "manual"},
 		{name: "httpd tag", tag: tag, policy: "on_success"},
 		{name: "tag without target", tag: tag, wantError: "release tags require one target"},
 	} {

@@ -952,7 +952,7 @@ Selected release contents:
 - The GitLab check job runs Go-managed contributor checks before automatic package pipeline generation.
 - GitLab rejects merge-request pipelines at the workflow boundary and keeps existing branch and tag pipelines.
 - A branch push with an open merge request runs only its branch pipeline.
-- GitLab pipelines on `main` and `feature/*` generate a child configuration with `.gitlab/ci/package-pipeline.gitlab-ci.jsonnet`.
+- All GitLab branch pipelines generate a child configuration with `.gitlab/ci/package-pipeline.gitlab-ci.jsonnet`.
 - The parent trigger starts branch child pipelines automatically.
 - Run the optional manual job for each target whose artifacts you want to retain.
 - Tag pipelines resolve one target from metadata before generating the child pipeline.
@@ -977,7 +977,7 @@ Selected release contents:
 - It creates user 1000 and maps `user:100000:65536` in both `/etc/subuid` and `/etc/subgid`.
 - It invokes the upstream daemonless script as that user without Docker services.
 - The runner must permit unprivileged user namespaces and rootless mounts.
-- `feature/*` branches append `-beta` to the package version.
+- Branches other than `main` append `-beta` to the package version.
 - Both hosts use GoReleaser for these tasks:
 
   - Build orchestration

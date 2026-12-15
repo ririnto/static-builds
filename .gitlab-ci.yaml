@@ -45,10 +45,9 @@ generate-package-pipeline:
   artifacts:
     paths:
       - package-pipeline.gitlab-ci.yaml
-  rules:
+  rules: &package-rules
     - if: "$CI_COMMIT_TAG"
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH =~ /^feature\/.+$/'
+    - if: "$CI_COMMIT_BRANCH"
     - when: never
 
 run-package-pipeline:
@@ -58,8 +57,4 @@ run-package-pipeline:
     include:
       - artifact: package-pipeline.gitlab-ci.yaml
         job: generate-package-pipeline
-  rules:
-    - if: "$CI_COMMIT_TAG"
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - if: '$CI_COMMIT_BRANCH =~ /^feature\/.+$/'
-    - when: never
+  rules: *package-rules
