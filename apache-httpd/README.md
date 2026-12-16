@@ -6,32 +6,8 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
 
 ### Build Options (Explicit)
 
-- Core protocol/security:
+The [musl](musl.Dockerfile) and [glibc](glibc.Dockerfile) Dockerfiles define the build options and compiled modules.
 
-  - `--enable-http`
-  - `--enable-ssl`
-  - `--enable-http2`
-  - `--enable-proxy-http2`
-  - `--enable-remoteip`
-  - `--enable-rewrite`
-- Compression:
-
-  - `--enable-deflate`
-  - `--enable-brotli`
-- Proxy/load-balancer stack:
-
-  - `--enable-proxy`
-  - `--enable-proxy-http`
-  - `--enable-proxy-balancer`
-  - `--enable-proxy-hcheck`
-  - `--enable-lbmethod-byrequests`
-  - `--enable-lbmethod-bytraffic`
-  - `--enable-lbmethod-bybusyness`
-- Static packaging:
-
-  - `--enable-so=no`
-  - `--enable-mods-static=few`
-  - `--disable-autoindex`
 - `--enable-static-rotatelogs` includes `rotatelogs`.
 - `rotatelogs` has no version-output option, so build verification inspects its static ELF artifact without running log rotation.
 
@@ -41,7 +17,7 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
 
 ## Allowed Target-Specific Variations
 
-- This target MAY release both `bin/httpd` and `bin/rotatelogs` as one approved packaging profile.
+- The [release archive](../metadata.json) includes both `bin/httpd` and `bin/rotatelogs` for piped logging.
 - The target directory name remains `apache-httpd`, but release tags use the `httpd-` prefix.
 - Running `httpd -M` may report an FQDN warning in some environments.
 - Treat `httpd -l` as the authoritative compiled-module inventory for this target.
@@ -79,11 +55,8 @@ The source-backed commands below capture the same introspection surfaces, but do
 
 ### Regenerate the snapshot
 
-From the repository root, use the [GoReleaser configuration](../.goreleaser.yaml) to build and package the target selected by the current metadata, then run the capture commands on a compatible Linux host.
-The default build platform is `linux/amd64`.
-The build caller invokes Task to download the inputs and run rootless BuildKit, including the Dockerfile verify stage.
-These commands assume the GoReleaser artifact directory.
-Adjust the paths when invoking the low-level Task build with a different `--output` destination.
+Follow the [runtime capture procedure](../.github/CONTRIBUTING.md#capturing-runtime-output) on a compatible Linux host.
+Run these commands from the repository root with the current metadata.
 
 ```bash
 TAG=apache-httpd-local go tool task snapshot -- apache-httpd
@@ -94,20 +67,6 @@ TAG=apache-httpd-local go tool task snapshot -- apache-httpd
 
 The host `-M` command selects the exported server root because the compiled default is `/home/nobody`.
 Its output depends on the selected configuration and host environment.
-
-Record these details with any replacement output:
-
-- Capture date
-- Repository revision
-- Selected metadata versions
-- Build platform
-- Build environment
-- Exact commands
-- Results
-
-Preserve errors and distinguish build results from the host captures above.
-A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
-The historical output below has been preserved without running these commands for this documentation change.
 
 ### httpd -V
 

@@ -13,9 +13,7 @@ Vector 0.61.0 defaults scheme-less Vector sink endpoints to HTTPS.
 
 ### Build Options (Explicit)
 
-- `vector/musl.Dockerfile` unpacks the upstream `x86_64-unknown-linux-musl` release tarball.
-- The build installs the binary at `${TARGET_PREFIX}/bin/vector`.
-- The upstream release determines the available sources, transforms, and sinks.
+- The [Dockerfile](musl.Dockerfile) unpacks the upstream `x86_64-unknown-linux-musl` release tarball.
 
 ### Runtime/Packaging Snapshot
 
@@ -24,9 +22,9 @@ Vector 0.61.0 defaults scheme-less Vector sink endpoints to HTTPS.
 
 ## Allowed Target-Specific Variations
 
-- This target repackages the upstream musl release tarball instead of compiling Vector from source inside this repository.
+- The [glibc variant](glibc.Dockerfile) builds from Rust source, while the default release packages the upstream binary.
 - The approved release artifact for this target is `bin/vector`.
-- The available sources, transforms, sinks, and enrichment tables are defined by the upstream release selected in `metadata.json`.
+- The available sources, transforms, sinks, and enrichment tables are defined by the upstream release selected in [metadata.json](../metadata.json).
 
 ## Run the image
 
@@ -82,31 +80,14 @@ The source-backed commands below capture the same introspection surfaces, but do
 
 ### Regenerate the snapshot
 
-From the repository root, use the [GoReleaser configuration](../.goreleaser.yaml) to build and package the target selected by the current metadata, then run the capture commands on a compatible Linux host.
-The default build platform is `linux/amd64`.
-The build caller invokes Task to download the inputs and run rootless BuildKit, including the Dockerfile verify stage.
-These commands assume the GoReleaser artifact directory.
-Adjust the paths when invoking the low-level Task build with a different `--output` destination.
+Follow the [runtime capture procedure](../.github/CONTRIBUTING.md#capturing-runtime-output) on a compatible Linux host.
+Run these commands from the repository root with the current metadata.
 
 ```bash
 TAG=vector-local go tool task snapshot -- vector
 ./dist/vector/bin/vector --version
 ./dist/vector/bin/vector list
 ```
-
-Record these details with any replacement output:
-
-- Capture date
-- Repository revision
-- Selected metadata versions
-- Build platform
-- Build environment
-- Exact commands
-- Results
-
-Preserve errors and distinguish build results from the host captures above.
-A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
-The historical output below has been preserved without running these commands for this documentation change.
 
 ### vector --version
 

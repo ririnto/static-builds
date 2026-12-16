@@ -1,58 +1,42 @@
 # Copy the Markdown rules
 
-Copy these files from `tooling/pnpm/rules/` to your repository's `rules/` directory.
-Use the Node.js runtime and dependencies selected by the pnpm profile.
+Use this directory as the source for a new checkout.
+When updating from the [upstream profile](https://github.com/ririnto/sinon/pull/508), compare its `tooling/pnpm/rules/` with the local rules first.
+Keep the license files with their implementations.
+Use the Node.js version in [package.json](../package.json) and the Markdownlint dependencies in the [pnpm workspace](../pnpm-workspace.yaml).
 
-Static Builds uses the [Harness pnpm profile](https://github.com/ririnto/sinon/pull/508) with its existing em-dash and table separator checks.
-Copy `no-relative-skill-links.ts`, its dependency `markdown-prose.ts`, and `harness-profile.LICENSE` to enable the shared relative skill link check.
-Keep the existing `docs/table-separators` registration when the consumer already checks table delimiters.
+## Copy the profile
 
-| Rule | Files |
-| --- | --- |
-| `docs/prose-format` | `prose-format.ts` and `prose-format.LICENSE` |
-| `docs/no-box-drawing` | `no-box-drawing.ts` and `no-box-drawing.LICENSE` |
-| `docs/no-em-dash` | `no-em-dash.ts` and `no-em-dash.LICENSE` |
-
-Merge these entries into your `.markdownlint-cli2.jsonc`.
-When migrating the former box search-replace setup, remove its box entry and remove the plugin registration and dependency if no other search-replace rules use them.
-
-```json
-{
-  "config": {
-    "docs/no-box-drawing": true,
-    "docs/no-em-dash": true,
-    "docs/no-relative-skill-links": true,
-    "docs/prose-format": true
-  },
-  "customRules": [
-    "rules/no-box-drawing.ts",
-    "rules/no-em-dash.ts",
-    "rules/no-relative-skill-links.ts",
-    "rules/prose-format.ts"
-  ]
-}
-```
+1. Check that the destination's `.gitignore` excludes `node_modules/` at every level.
+   The Markdownlint configuration follows Git ignores, so missing entries can include dependency documentation in the scan.
+2. Copy the rule modules listed in [`customRules`](../.markdownlint-cli2.jsonc) into the destination's `rules/` directory.
+3. Include [markdown-prose.ts](markdown-prose.ts) for the relative skill link check, [markdownlint-cli2.d.ts](markdownlint-cli2.d.ts) for type checking and the adjacent `.LICENSE` files.
+4. Merge the corresponding `config` and `customRules` entries into the destination's `.markdownlint-cli2.jsonc`.
+   Keep existing table separator checks and register each rule once.
+   When migrating from a box character search-and-replace rule, remove the old entry.
+   Remove its plugin and dependency only if no other rule uses them.
+5. Copy [markdown-profile.test.ts](markdown-profile.test.ts) and the [prose fixtures](fixtures/prose-format/) with their relative paths intact.
+6. Include [the script checker](../scripts/check-typescript-scripts.ts) and its [allowlist](../scripts/typescript-script-allowlist.json) under `scripts/` because the profile tests exercise both.
+7. Add the `check:markdownlint-cli2` and `check:typescript-scripts` entries from [package.json](../package.json) to the destination's scripts.
 
 ## Coverage
 
-- `docs/prose-format` checks English sentence and semicolon joins in headings, paragraphs, and individual table cells.
-- The prose check skips Markdown code, links, and frontmatter, and leaves Korean prose alone.
-- `docs/no-box-drawing` checks U+2500 through U+257F in Markdown source, including code.
-- Use `+--` and `|` for ASCII trees.
-- `docs/no-em-dash` checks text in paragraphs, headings, lists, quotes, alerts, tables, and link labels.
-- The em-dash rule skips code spans, fenced code, inline HTML `<code>` contents, link destinations, and image alt text.
+- Write English prose with one sentence per source line and avoid semicolon joins.
+  The prose check skips code, links, frontmatter and Korean prose.
+- Use `+--` and `|` for ASCII trees because the box character check includes code blocks.
+- The em dash check covers visible prose and link labels but skips code, link destinations and image alt text.
+- Refer to a skill by name when a relative link to its entry file would depend on where the reader installed it.
 
 ## Verify the copy
 
-Copy `markdown-profile.test.ts` and `fixtures/prose-format/` with the three rule files.
-Run Markdownlint and the copied rule tests.
+Run these commands from the destination Git checkout after installing dependencies.
 
 ```sh
 pnpm check:markdownlint-cli2
 node --test rules/markdown-profile.test.ts
+pnpm check:typescript-scripts
 ```
 
-Copy `scripts/check-typescript-scripts.ts` and `scripts/typescript-script-allowlist.json` with the profile's `check:typescript-scripts` package script.
-Run `pnpm check:typescript-scripts` from the target project root in a Git checkout.
-The check reports `.js`, `.jsx`, `.cjs`, and `.mjs` paths in the Git index or unignored working tree.
-For a host that requires one of those extensions, record the exact project-relative path and a nonempty reason in the allowlist.
+If a rule fails to load, check its imports and paths relative to the configuration.
+The script checker inspects tracked and unignored `.js`, `.jsx`, `.cjs` and `.mjs` files.
+If a host requires one of those extensions, record the exact project-relative path and a nonempty reason in the allowlist.

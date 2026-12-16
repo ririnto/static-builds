@@ -1,112 +1,48 @@
 # static-builds
 
-Build statically linked binaries with Docker multi-stage builds for portable, minimal container deployments.
+Build and verify static Linux binaries, then package selected files as a release archive.
+Start with a [local container build](#local-container-builds) or use [rootless BuildKit on Linux](#build-configuration).
+Choose a [target](#allowed-target-specific-variations) for its runtime requirements and verification commands.
 
 ## Features
 
-- Link binaries statically with musl libc.
-- Use Docker BuildKit to cache multi-stage builds.
-- Verify artifacts in Docker Hub `redhat/ubi10-minimal` stages and export them from a `scratch` stage.
-- Add build targets using the shared directory structure.
-- Track build configuration in `metadata.json`.
+Use the default build for [release archives](#build-and-package-without-publishing) or build a [glibc variant](#glibc-variants) to check compatibility.
+For deployment, compare the image's runtime files with the smaller selection in the archive.
 
 ## Prerequisites
 
-Local container builds require Docker Compose 2.17 or later and access to a running Linux Docker daemon.
-The Compose tooling image supplies Go, `curl`, and rootless BuildKit, so Go does not need to be installed on the host.
-Direct rootless builds and contributor checks still require the Go version declared in `go.mod`.
-Local builds and both CI hosts use [.goreleaser.yaml](.goreleaser.yaml) to orchestrate building, metadata-selected files, archiving, SHA-256 checksums, and release publication.
-See the [state machine inventory](.github/state-machines.md), [Taskfile](Taskfile.yaml), [download command](cmd/download/main.go), and [metadata command](cmd/metadata/main.go).
+- **Compose** requires Docker Compose 2.17 or later and a running Linux Docker daemon.
+  The [build container](compose.yaml) supplies Go, curl and rootless BuildKit.
+  Use this route on macOS and Windows.
+- **Native Linux** requires a non-root account, the Go version in [go.mod](go.mod), `rootlesskit`, `runc`, subordinate UID and GID mappings, and permission to create unprivileged user namespaces.
+  Go manages the BuildKit client and daemon.
+- **Contributor checks** require the [development tools](.github/CONTRIBUTING.md#contributor-validation).
+  You can run them without building a target.
 
-Install `curl` to download target sources and allow network access to their upstream hosts.
-The downloader configures `curl` to follow only HTTPS redirects.
-When `curl` is unavailable, `wget` can download direct HTTPS URLs with redirects disabled.
-The `wget` fallback requires `--max-redirect=0`, which BusyBox `wget` does not support.
-The `wget` fallback also requires GNU Coreutils or BusyBox `timeout`, or GNU Coreutils `gtimeout` on macOS, to enforce the per-attempt wall-clock deadline.
-`DOWNLOAD_MAX_TIME` sets the per-attempt download limit in decimal seconds and defaults to 300 seconds.
-Use a value of at least `0.001` seconds, with a dot as the decimal separator for fractional values.
-Target download URLs and build arguments come from [metadata.json](metadata.json).
-A clean build also requires builder network access to image registries and each target's package or language dependency repositories.
-For example, the [nginx Dockerfile](nginx/musl.Dockerfile) installs Alpine build packages.
-The [CoreDNS Dockerfile](coredns/musl.Dockerfile) also compiles Go code, which can require access to Go module sources.
+Allow access to upstream source hosts, image registries and the package or language repositories used by the target.
+For example, [nginx](nginx/musl.Dockerfile) installs Alpine packages and [CoreDNS](coredns/musl.Dockerfile) may fetch Go modules.
+The build stages supply target compilers.
 
-Direct builds require a configured native Linux host with `rootlesskit`, `runc`, subordinate UID/GID mappings, and permission to create unprivileged user namespaces.
-Run them as a non-root user.
-macOS and Windows hosts use Compose.
-Go manages both BuildKit client and daemon through `go.mod`.
-GitHub installs distribution-packaged `rootlesskit`, `uidmap`, and `runc` without changing runner security settings.
-The selected worker must support local filesystem export, cache import/export, and execution of `BUILDKIT_PLATFORM`, which defaults to `linux/amd64`.
-Use a native worker or separately configured emulation when the worker architecture differs from the selected platform.
-The Taskfile forwards explicit output, cache and network arguments from its caller without selecting a cache backend.
-
-The root Go module manages these tools for local commands, GitHub Actions, GitLab CI, and Compose:
-
-- Task
-- shfmt
-- Jsonnet
-- jsonnetfmt
-- golangci-lint
-- NilAway
-- GoReleaser
-- buildctl
-- buildkitd
-
-The pnpm version declared in `package.json` provides equivalent package-script entrypoints.
-Target compilers are installed in Dockerfile stages, so they are not host prerequisites.
+Install `curl` for direct downloads.
+The [downloader](cmd/download/main.go) follows HTTPS redirects only.
+If `curl` is missing, use `wget` for direct HTTPS URLs with `--max-redirect=0`.
+BusyBox `wget` lacks this option.
+The fallback also needs GNU Coreutils or BusyBox `timeout`, or GNU Coreutils `gtimeout` on macOS.
+For a slow transfer, adjust `DOWNLOAD_MAX_TIME` in decimal seconds per attempt.
+The default is 300 seconds and the minimum is `0.001` seconds.
 
 ## Usage
 
-```sh
-go tool task
-go tool task download -- nginx
-TAG=nginx-local pnpm build nginx
-```
+Run commands from the repository root and specify a target each time.
+Snapshots produce a local archive and checksum without creating a tag or publishing a release.
 
-Set the target argument and `TAG` for packaging, and pass GoReleaser arguments after Task's `--` separator.
-Run these commands from the repository root.
-The equivalent pnpm commands are:
-
-```sh
-pnpm run tasks
-pnpm download nginx
-TAG=nginx-local pnpm build nginx
-```
-
-The direct Task build requires an explicit `--output` argument to export artifacts.
-BuildKit exports final binaries directly to `dist/<target>/`.
-GoReleaser writes archives and checksum files as `dist/packages/<target>-<tag>.tgz` and the matching `.tgz.sha256`.
-Run one release at a time per checkout.
-`--clean` replaces only `dist/packages`, so preserve any older packages needed before packaging again.
-The pnpm build script runs download, build, and nonpublishing packaging in order.
-
-### Independent targets
-
-Each target owns the following:
-
-- Dockerfile inputs
-- Downloaded archives
-- Mutable build caches
-- Exported installation
-- Release-file selection
-- Package names
-The build task uses the repository context directly.
-`.dockerignore` excludes generated output, private tooling state, and lock or partial-download files.
-The Dockerfile channel points directly at the selected target directory.
-No temporary context copy or cleanup is needed.
-Neither nginx target reads these files from the other:
-
-- Configuration
-- Account files
-- Examples
-- Binaries
-- Packages
-Both compile their own NGINX, njs, QuickJS-NG, and VTS sources using their own metadata entry.
-Common base images and the Go tools remain reusable infrastructure, not artifacts produced by another target.
-Explicit output or cache overrides must use different destinations when building different targets.
+> [!CAUTION]
+>
+> Package one target at a time per checkout.
+> Copy any archives you need elsewhere before the next run clears `dist/packages/`.
+> The exported files under `dist/<target>/` survive this cleanup.
 
 ### Local container builds
-
-Run a one-shot rootless build from the repository root:
 
 ```sh
 mkdir -p .cache dist
@@ -114,330 +50,224 @@ docker compose build build
 docker compose run --rm build dnsmasq
 ```
 
-Replace `dnsmasq` with the required target.
-The service defaults to a nonpublishing GoReleaser snapshot with `TAG=local`.
-Set `TAG=dnsmasq-local` when passing the `dnsmasq` target to name the archive `dist/packages/dnsmasq-dnsmasq-local.tgz` and checksum `dist/packages/dnsmasq-dnsmasq-local.tgz.sha256`.
+Replace `dnsmasq` with the target's directory name.
+Compose defaults to `TAG=local` and writes `dist/packages/dnsmasq-local.tgz` and its `.sha256` file.
+To name the archive for the [offline verification example](#build-and-package-without-publishing), run `TAG=dnsmasq-local docker compose run --rm build dnsmasq`.
 
-> [!IMPORTANT]
->
-> Pass an explicit target to the build service.
-
-- Final binaries: `dist/<target>/`
-- Packages: `dist/packages/`
-- Downloads and explicit local caches: `.cache/`
-
-The checkout is read-only inside the service except for the cache and distribution directories.
-Named volumes retain the Go tool module cache, Go tool compilation cache, and BuildKit state.
-The service does not mount the Docker socket, publish ports, use host networking, or run in privileged mode.
-
-The image starts from `golang:alpine` and runs the upstream daemonless BuildKit script as a non-root user.
-The tooling image reuses architecture-specific APK download caches while refreshing repository indexes whenever its package installation step runs.
-Its native snapshotter avoids a FUSE device, and its default process sandbox remains enabled.
-Following the [BuildKit rootless Docker configuration](https://github.com/moby/buildkit/blob/v0.34.2/docs/rootless.md#docker), Compose relaxes seccomp and masked system paths inside this dedicated build container.
+Compose mounts the checkout read-only except for `.cache/` and `dist/`.
+Create both directories first and make them writable by the build user.
+On native Linux, set `BUILDER_UID=$(id -u)` when building the tooling image if your non-root UID differs from 1000.
+Reuse the same UID with existing Go and BuildKit cache volumes.
+The container leaves checkout ownership unchanged and disables Go VCS stamping so linked worktrees can build without their external Git directory.
 
 > [!CAUTION]
 >
-> Only run trusted build inputs in this container because these settings reduce its isolation.
+> Run only trusted inputs in the build container.
+> The [rootless Docker setup](https://github.com/moby/buildkit/blob/v0.34.2/docs/rootless.md#docker) relaxes seccomp and unmasks system paths.
 
-An AppArmor-enabled Docker host additionally needs a compatible rootless AppArmor profile configured by its administrator.
-Do not disable host security controls to work around a runner denial.
-
-The builder itself runs on the Docker host's native architecture.
-`BUILDKIT_PLATFORM` selects the target artifact architecture, not the architecture of the rootless daemon.
-For example, `BUILDKIT_PLATFORM=linux/arm64 docker compose run --rm build dnsmasq` builds an arm64 target when its dependencies support that platform.
-Building a different architecture requires working emulation in the Docker host.
-The `vector` target currently selects a fixed x86_64 upstream archive.
-
-On native Linux, the bind-mounted directories must be writable by the image's user, whose default UID is 1000.
-Set `BUILDER_UID=$(id -u)` when building the tooling image if the host uses another non-root UID.
-Keep that UID consistent when reusing the named cache volumes.
-The container does not recursively change ownership of the checkout.
-Go VCS stamping is disabled for container tooling because a linked worktree's Git directory may be outside the mounted source tree.
+The builder uses the native snapshotter without a FUSE device and keeps the process sandbox enabled.
+It needs no Docker socket, privileged mode, published ports or host networking.
+If AppArmor denies the build, ask the host administrator for a compatible rootless profile.
+Keep host security controls enabled.
 
 ### Build configuration
 
-The build driver accepts BuildKit options as direct CLI arguments.
-GoReleaser only packages files that the build caller has already exported.
-Its `dist` directory is `dist/packages`, so `--clean` does not delete binaries under `dist/<target>`.
+For a direct build, configure the [native Linux prerequisites](#prerequisites).
+Set `XDG_RUNTIME_DIR` to a private, writable runtime directory for your user.
+Use a separate directory for each concurrent daemon because they use a fixed socket path.
+Set the following commands before invoking [Task](Taskfile.yaml) or pnpm.
 
-| Variable | Default | Values and purpose |
-| --- | --- | --- |
-| `TAG` | None (`local` in Compose) | Name the archive. |
-| `BUILDKIT_PLATFORM` | `linux/amd64` | Select a target platform supported by the builder, such as `linux/arm64`. |
+```sh
+export BUILDCTL="go tool buildctl"
+export BUILDKITD="go tool buildkitd"
+go tool task
+TAG=nginx-local go tool task snapshot -- nginx
+```
 
-Cache import and export are caller policy, not Taskfile defaults.
+`go tool task` lists the available commands.
+If you installed the [pnpm tools](package.json), `pnpm run tasks` lists the same tasks and `TAG=nginx-local pnpm build nginx` runs the same snapshot steps.
+To fetch sources alone, run `go tool task download -- nginx` or `pnpm download nginx`.
 
-- Compose accepts local cache options after the target argument.
-- GitLab explicitly passes local cache options.
-- GitHub release jobs use target-scoped GHA cache options.
-- Validation jobs use separate target/architecture GHA scopes.
+The default platform is `linux/amd64`.
+`BUILDKIT_PLATFORM` selects the output architecture while the daemon runs on the host architecture.
+Use a native worker or configure emulation on the host before cross-building.
+The default Vector build uses a fixed x86_64 archive.
 
-Build invocation examples:
+- With Compose, run `BUILDKIT_PLATFORM=linux/arm64 docker compose run --rm build dnsmasq`.
+- With pnpm on Linux, run `BUILDKIT_PLATFORM=linux/arm64 TAG=nginx-local pnpm build nginx`.
 
-- `TAG=nginx-local pnpm build nginx`
-- `BUILDKIT_PLATFORM=linux/arm64 TAG=nginx-local pnpm build nginx`
-- `TAG=dnsmasq-local pnpm build dnsmasq` on a configured native Linux host.
+### Independent targets
+
+Each target owns its downloads, build inputs, mutable caches and exported files.
+Even [nginx](nginx/README.md) and [nginx-upstream-healthcheck](nginx-upstream-healthcheck/README.md) build independently.
+They share tooling and base images but each supplies its own configuration, account files and scripts.
+Use distinct output and cache destinations when overriding the defaults.
 
 ### Network and platform behavior
 
-Each caller runs these commands in order:
+To isolate a failure, run the download, build and packaging steps separately.
+For example, inspect the build log and export files without packaging them.
 
-1. `go tool task download -- <target>` resolves and downloads sources.
-2. `go tool task build:musl -- <target> <buildctl options>` builds from those sources.
-3. `go tool task goreleaser -- <target> <arguments>` packages the exported files.
-Compose and CI configure the daemon command, native snapshotter, persistent state path, and runtime directory.
-BuildKit uses the repository context filtered by `.dockerignore`, including exclusions for lock and partial-download files.
-Direct Linux callers must set `XDG_RUNTIME_DIR`, `BUILDCTL="go tool buildctl"`, and `BUILDKITD="go tool buildkitd"` before invoking the build.
-Use a distinct `XDG_RUNTIME_DIR` for concurrent direct builds because the daemon uses a fixed socket path beneath it.
-Go compiles its managed tools on demand.
-CI and Compose configure the upstream connection retry budget to allow a cold Go cache without separate preparation commands.
-Existing `BUILDKITD_FLAGS` remain available for explicitly configured host requirements.
-GitLab retains its documented process-sandbox exception.
-Pass `--opt force-network-mode=none` directly to disable RUN-step networking.
-Host networking uses `--opt force-network-mode=host --allow network.host` and a daemon explicitly configured to allow `network.host`.
-The Task driver does not grant entitlements automatically.
-The build does not automatically configure a Linux VM or cross-platform emulation.
-A build always requires an explicit target argument.
-The nginx commands in this document are examples, not defaults.
-For low-level troubleshooting only, bypass GoReleaser with `go tool task build:musl -- dnsmasq --output type=local,dest=dist/dnsmasq --progress=plain`.
-This driver command accepts extra BuildKit client flags but does not select release files, archive them, generate checksums, or publish releases.
-Tool tasks also pass arguments through: `go tool task jsonnetfmt -- -i` formats the built-in pipeline file.
-`go tool task buildctl -- --help` exposes the same Go-managed BuildKit client used by the build task.
-`go tool task goreleaser -- <target> <arguments>` runs the shared build and release configuration in [.goreleaser.yaml](.goreleaser.yaml).
+```sh
+go tool task download -- dnsmasq
+go tool task build:musl -- dnsmasq --output type=local,dest=dist/dnsmasq --progress=plain
+```
+
+Supply `--output` for a direct BuildKit export.
+The worker must support that output type, the selected platform and any cache backends you request.
+The [build context](.dockerignore) includes completed downloads and excludes locks, partial downloads, private tooling and previous output.
+
+Use `go tool task buildctl -- --help` for client options.
+Pass them after the target to `build:musl`, `snapshot` or the Compose service.
+For example, add `--import-cache type=local,src=.cache/dnsmasq` and `--export-cache type=local,dest=.cache/dnsmasq,mode=max` to reuse a local cache.
+Compose also retains internal state in its `buildkit-state` volume.
+
+- Pass `--opt force-network-mode=none` to disable networking for Dockerfile `RUN` steps.
+- Host networking requires `--opt force-network-mode=host --allow network.host` and explicit daemon permission for `network.host`.
+- Use `BUILDKITD_FLAGS` for host-specific daemon options.
+- On a cold Go cache, allow time for tool compilation before the client connects, as in the [CI setup](.github/actions/setup-buildkit/action.yml).
 
 ### Build and package without publishing
 
-Build one target, select only its metadata-listed release files, and create its archive and checksum without publishing:
+For a local snapshot on a configured Linux host, run the complete sequence with one command.
 
 ```sh
 TAG=dnsmasq-local pnpm build dnsmasq
 ```
 
-GoReleaser writes `dist/packages/<TARGET>-<TAG>.tgz` and `dist/packages/<TARGET>-<TAG>.tgz.sha256`.
-The command cleans the shared GoReleaser output directory.
-Run one release per checkout and copy packages you want to keep elsewhere first.
-Each archive has a `.sha256` sidecar containing its SHA-256 checksum, not a cryptographic signature.
-The sidecar contains exactly 64 hexadecimal characters, with no filename or trailing newline.
-These checksums describe the distributed archive and do not enforce checksums on downloaded upstream sources.
+Task passes the [manifest](metadata.json) selection to [GoReleaser](.goreleaser.yaml) as `RELEASE_FILES`.
+To troubleshoot a missing package member, compare the following output with the regular files under `dist/dnsmasq/`.
 
-To verify a local release offline, keep the archive and its matching checksum together.
-From the repository root, pass the target and archive path to the manifest command.
-The Go toolchain and module cache must already contain the dependencies for Task and the metadata command.
+```sh
+go tool task manifest -- get-release-files dnsmasq
+```
+
+To run GoReleaser on existing exports, use `go tool task goreleaser -- <target> <command> [options...]`.
+Put global options after the command.
+For a local archive, use `release --clean --snapshot --verbose --timeout=6h --skip=publish,validate`.
+Changing `--timeout` cannot extend a CI runner or project limit.
+
+The package is `dist/packages/<target>-<tag>.tgz`.
+Its [SHA-256 checksum](https://goreleaser.com/customization/package/checksum/) is a separate `.tgz.sha256` file containing exactly 64 hexadecimal characters without a filename or trailing newline.
+Compare the digest with a trusted checksum before using the archive.
+It provides no signature or verification of upstream source downloads.
+
+Keep both files together under their original names and use the release's `metadata.json`.
+Before going offline, run `GOTOOLCHAIN=local go version` and check the result against [go.mod](go.mod).
+`GOTOOLCHAIN=local` prevents Go from switching to a newer downloaded toolchain.
+If the version is too old, select a compatible Go installation on `PATH`.
+Run `GOTOOLCHAIN=local go tool task manifest -- get-release-files dnsmasq` with that installation to populate its module cache.
 
 ```sh
 GOPROXY=off GOTOOLCHAIN=local go tool task manifest -- verify-release dnsmasq dist/packages/dnsmasq-dnsmasq-local.tgz
 ```
 
-The command checks the SHA-256 digest and requires exactly one regular file for each path in the target's `release_files`.
-It reads the archive without extracting files, running the packaged programs, or building the target.
-Keep the original `<target>-<tag>.tgz` name.
-The longest matching target name takes precedence, so an `nginx-upstream-healthcheck` archive cannot pass as `nginx`.
+If you have the compiled metadata tool, run `metadata verify-release <target> <archive>` beside `metadata.json` without installing Go.
+The [verifier](cmd/metadata/release.go) reads the archive without extracting or running it.
+It checks the digest and requires exactly one regular file for each `release_files` path.
+The longest matching target name wins, so an `nginx-upstream-healthcheck` archive cannot pass as `nginx`.
 
 Success prints `verified` followed by the path and exits with status zero.
-A missing or malformed file, checksum mismatch, ambiguous target, duplicate entry, or unexpected member produces a diagnostic on standard error and a nonzero exit status.
-Use the `metadata.json` from the release you are checking.
-If you already have the metadata executable, run `metadata verify-release <target> <archive>` beside that file without Task or the Go toolchain.
+A missing file, bad digest, ambiguous target, duplicate entry or unexpected member produces a diagnostic on standard error and a nonzero exit status.
+For `module lookup disabled`, check the active installation's `go env GOMODCACHE` and prepare the dependencies before retrying offline.
+If the verifier reports extra data after the tar end marker, use the original archive and its matching checksum.
+Repacking can change both the padding and the digest.
 
-Snapshot mode neither creates a tag nor publishes a release.
-Packaging entrypoints enable verbose output and use a six-hour GoReleaser timeout.
-Use `--timeout` to choose a different limit, and remember that this cannot extend a CI runner or project timeout.
-Publication-only jobs remain non-verbose and skip archive creation.
-Verbose Git diagnostics can include credentialed remote URLs, so do not save or share unredacted logs from local credentialed checkouts.
+### Running HAProxy binary image
 
-GoReleaser OSS handles [archive checksums](https://goreleaser.com/customization/package/checksum/) and [GitHub or GitLab releases](https://goreleaser.com/customization/publish/scm/).
-The caller invokes the rootless BuildKit task before packaging.
-Task owns the low-level BuildKit invocation, while target Dockerfiles remain authoritative for compilation and artifact verification.
-GoReleaser filters the metadata-listed files from the build output into the archive and generates its checksum.
-Its mixed-language targets do not use GoReleaser's native Go builder or the Pro-only prebuilt builder.
-The Task entrypoint supplies the metadata file list as `RELEASE_FILES` and forwards arguments to GoReleaser.
+Check a local configuration with the HAProxy image.
+Replace `haproxy-static:local` with your image name.
 
-Both hosts run explicit download, build, and package commands in sequence.
-Their separate publication jobs receive the built archive, set `RELEASE_ARCHIVE` to its preserved copy, and run GoReleaser with `--skip=archive,validate` to recompute the checksum and publish.
-No build command runs under publishing credentials.
-GitLab branch jobs use the same nonpublishing snapshot flow and retain artifacts without creating GitLab Releases.
-GitLab release-tag pipelines build one manifest-selected target, then publish its archive and checksum in a separate GoReleaser job.
-The publisher uses the existing `CI_JOB_TOKEN` with [GoReleaser's job-token authentication](https://goreleaser.com/customization/publish/scm/gitlab/) and stores assets in the Generic Package Registry.
-It selects GitLab explicitly with `GORELEASER_FORCE_TOKEN=gitlab`, reads the repository from the GitLab checkout's origin, and uses `CI_API_V4_URL` and `CI_SERVER_URL` for the API and download host.
-No persistent token is configured and no build is repeated in the publisher.
-The triggering user must already have permission to publish the release and access any protected tag, and the project must allow package uploads.
-Select only one release provider per invocation, and do not use a GitLab draft release as a nonpublishing test because GitLab has no draft-release mode.
-
-### Running haproxy binary image
-
-```bash
+```sh
 docker run --rm \
   -v "$(pwd)/haproxy.cfg:/etc/haproxy/haproxy.cfg:ro" \
-  <image> -c -f /etc/haproxy/haproxy.cfg
+  haproxy-static:local -c -f /etc/haproxy/haproxy.cfg
 ```
 
 ## Project Structure
 
-```text
-.
-+-- metadata.json           # Canonical build/release metadata
-+-- Taskfile.yaml           # Repository task entrypoints
-+-- compose.yaml            # Local Go and rootless BuildKit environment
-+-- go.mod                  # Go commands and toolchain tools
-+-- go.sum                  # Go module checksums
-+-- .gitlab-ci.yaml         # GitLab CI configuration
-+-- cmd/                    # Source download and manifest query commands
-|   +-- download/           # Source download command
-|   +-- metadata/           # Manifest/version metadata query command
-+-- internal/               # Shared manifest parser
-+-- .github/workflows/      # Release and contributor workflows
-+-- .gitlab/ci/             # GitLab child pipeline generator
-+-- templates/              # GitLab CI components
-|   +-- static-release.yml
-+-- .cache/                 # Reusable build and source caches (gitignored)
-|   +-- downloads/          # Source archives and transfer locks
-|   +-- build/<target>/     # GoReleaser intermediate binaries
-+-- dist/                   # Build outputs (gitignored)
-|   +-- packages/
-|   |   +-- <target>-<tag>.tgz
-|   |   +-- <target>-<tag>.tgz.sha256
-|   +-- <target>/           # Direct Task build output
-+-- nginx/                  # nginx Dockerfile and scripting examples
-+-- <target>/               # Build target directory
-    +-- musl.Dockerfile     # Default build definition
-    +-- glibc.Dockerfile    # glibc build definition
-    +-- ...
-```
+Use [metadata.json](metadata.json) to find targets and [Taskfile.yaml](Taskfile.yaml) to trace build commands.
+The [download command](cmd/download/main.go) caches sources in `.cache/downloads/<target>/`.
+The [metadata command](cmd/metadata/main.go) uses the [manifest parser](internal/metadata/parser.go) to resolve versions, tag prefixes and release files.
+See the [state machines](.github/state-machines.md) for lock ownership, failure handling and publication boundaries.
 
 ## Contributing
 
-Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style, validation, commit bodies, issues, and pull requests.
+Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style, validation, commits, issues and pull requests.
 
 ## glibc variants
 
-Each target has a `glibc.Dockerfile` that builds and verifies a separate Linux image.
-C and C++ builds use the Debian glibc toolchain.
-Go targets use `CGO_ENABLED=0` in a Debian-based Go builder and do not link a C library.
-Vector builds from upstream Rust source for `linux/amd64`.
-The default build profiles and release contents remain unchanged.
-The glibc verifier rejects ELF files that require a dynamic loader or shared libraries.
-Binaries linked against glibc must also declare a GNU ABI no newer than the configured Linux 3.10.0 baseline.
-Running on a CentOS 7 image checks its user space, not a CentOS 7 kernel.
+Use the target's `glibc.Dockerfile` to check a separate Linux image without changing the default release.
+C and C++ builds use Debian's glibc toolchain.
+Go targets disable CGO and link no C library.
+Vector builds from Rust source for `linux/amd64`.
 
-Select an explicit target.
-Run `download` before either build command to prepare the source archives listed in the manifest.
-The Dockerfiles read those archives from the target download directory.
-Package managers and language tools may still use the network to prepare build dependencies.
+Download the sources first and choose a separate destination for the glibc output.
+The build may still need the network for package managers and language tools.
 
 ```sh
 go tool task download -- dnsmasq
 go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
 ```
 
+The verifier rejects ELF files that need a dynamic loader or shared libraries.
+For glibc binaries, it also checks the GNU ABI against the kernel baseline in [metadata.json](metadata.json).
+A CentOS 7 container exercises its user space on the host kernel.
 [glibc Build Validation](.github/workflows/validate-glibc.yml) uploads OCI image archives without publishing them.
 
 ## Developer Guide
 
 ### Dependency Updates
 
-`metadata.json` defines source versions and build image versions for every target.
-Each target's `env` declares its builder images and the `UBI10_VERIFY_IMAGE` and `CENTOS_VERIFY_IMAGE` verification images.
-`build:musl` and `build:glibc` read them through `go tool task manifest -- get-env <target>`.
-The Dockerfiles consume the image references as BuildKit arguments.
-The registry-implicit `redhat/ubi10-minimal` reference resolves through Docker Hub.
-Use the latest supported LTS release when upstream provides an LTS series.
-Use the supported stable release when upstream does not provide an LTS series.
-For nginx, follow the stable release series.
-Use release tags for source archives and dependency references.
-Use a maintained upstream branch when no suitable release tag exists.
+Change versions, source URLs and build or verification images in [metadata.json](metadata.json).
+To see what BuildKit and the downloader receive after substitution, run the following commands for your target.
+
+```sh
+go tool task manifest -- get-env nginx
+go tool task manifest -- get-downloads nginx
+```
+
+Prefer supported LTS releases and use supported stable releases when upstream offers no LTS series.
+Follow the [HAProxy LTS branches](https://www.haproxy.org/), [Abseil releases](https://abseil.io/about/releases), [nginx stable series](https://nginx.org/en/download.html), [Go support policy](https://go.dev/doc/devel/release#policy) and [Alpine support window](https://alpinelinux.org/releases/).
+Select a supported UBI minimal image.
+The unqualified `redhat/ubi10-minimal` image resolves through Docker Hub.
+
+Use release tags or, when no suitable tag exists, a maintained upstream branch.
 Do not pin dependencies with commit hashes or container image digests.
-The downloader refreshes branch archives on every call and reuses cached release archives.
-Concurrent branch downloads use a lock for each destination.
-Lock waits stop after 60 seconds.
-Run `TAG=<target>-local pnpm build <target>` for each affected target before creating release tags.
+The downloader reuses nonempty release archives but refreshes branch archives on each call.
+If a download times out waiting for a lock after 60 seconds, check for another downloader or transfer process using that destination.
+Keep the [lock file](.claude/skills/formal-verification/references/branch-download/source-map.md) in place.
 
-Upstream projects use different support policies.
-The following policies guide version selection.
-
-| Dependency | Upstream Policy |
-| --- | --- |
-| HAProxy | Select the latest supported [LTS branch](https://www.haproxy.org/). |
-| Abseil | Select the latest supported [LTS release](https://abseil.io/about/releases). |
-| nginx | Select the [stable release series](https://nginx.org/en/download.html). |
-| Go | Select a stable release covered by the [Go support policy](https://go.dev/doc/devel/release#policy). |
-| Alpine | Select a stable branch covered by the [repository support policy](https://alpinelinux.org/releases/). |
-| Red Hat UBI | Select a supported version of the UBI minimal image. |
-| Other dependencies | Select stable releases when upstream provides no LTS series. |
-
-Alpine builds use `3.23.x` to retain compatibility with older container hosts.
+Alpine builds stay on 3.23.x for older container hosts.
 Alpine 3.24 uses musl 1.2.6, which routes `pwrite()` through `pwritev2()`.
-Older kernels may lack that syscall, and older seccomp profiles may block it.
-On affected hosts, nginx can fail to write its PID file and exit at startup, as reported in [nginx/docker-nginx #1059](https://github.com/nginx/docker-nginx/issues/1059).
-The exact image tag is set in [metadata.json](metadata.json).
+Older kernels may lack that syscall and older seccomp profiles may block it.
+Check this compatibility if nginx [exits while writing its PID file](https://github.com/nginx/docker-nginx/issues/1059).
 
-GitHub jobs use `ubuntu-latest` for amd64 and `ubuntu-24.04-arm` for native arm64 builds.
-GitLab child pipelines select the release component through `CI_COMMIT_REF_NAME`, which names the current branch or tag.
-The parent job expands the complete component reference before generating the child pipeline.
-
-`.github/dependabot.yaml` checks GitHub Actions weekly.
-It groups action updates into one pull request.
-Dependabot does not update the custom version fields in `metadata.json`.
-Docker image tags come from that metadata through build arguments, so Dependabot cannot resolve them from the Dockerfiles.
-Update those values, GitLab CI dependencies, and the Markdown schema reference manually.
+Check [Dependabot's coverage](.github/dependabot.yaml) before relying on automated updates.
+Update manifest versions and image arguments, GitLab dependencies and the Markdown schema reference manually.
 
 ### Target Structure
 
-Each target must follow this structure:
-
-```text
-<target>/
-+-- musl.Dockerfile   # Default build definition
-+-- glibc.Dockerfile  # glibc build definition
-+-- README.md         # Target-specific documentation (optional)
-```
+Use the same name for the directory, manifest key and Task argument.
+Keep `musl.Dockerfile`, `glibc.Dockerfile` and the target README together.
+Only the default profile supplies release packages.
 
 ### Adding a New Target
 
-1. Create target directory: Create a new directory named after your target (e.g., `your-target/`).
-
-2. Add centralized metadata: Register the target in `metadata.json`:
+1. Create the target directory and both Dockerfiles.
+2. Add one entry to [metadata.json](metadata.json) with a unique tag prefix, version variable, release paths, environment and downloads.
+   Start from a similar target for the full set of build and verification images.
+   This example shows how the version variable connects the URL and archive name.
 
    ```json
    {
      "your-target": {
        "tag_prefix": "your-target",
        "version_env_var": "YOUR_TARGET_VERSION",
-       "release_files": [
-         "bin/your-target"
-       ],
+       "release_files": ["bin/your-target"],
        "env": {
-         "MUSL_BUILD_IMAGE": "alpine:3.23.x",
          "YOUR_TARGET_VERSION": "1.0.0"
-       }
-     }
-   }
-   ```
-
-3. Create `musl.Dockerfile`: Implement a multi-stage build:
-
-   ```dockerfile
-   ARG MUSL_BUILD_IMAGE
-
-   # Build stage
-   FROM ${MUSL_BUILD_IMAGE} AS build
-   ARG YOUR_TARGET_VERSION
-   ADD ".cache/downloads/your-target/your-target-${YOUR_TARGET_VERSION}.tar.gz" /build/
-   # ... build steps ...
-
-   # Verify built artifacts in a Dockerfile stage before export.
-   FROM build AS verify
-   RUN /your-target --version
-
-   # Final stage
-   FROM scratch
-   COPY --from=verify /your-target /target/your-target
-   ENTRYPOINT ["/target/your-target"]
-   ```
-
-4. Add download metadata: Define each upstream resource directly in `metadata.json`:
-
-   ```json
-   {
-     "your-target": {
+       },
        "downloads": [
          {
            "url": "https://example.com/your-target-{YOUR_TARGET_VERSION}.tar.gz",
@@ -448,32 +278,36 @@ Each target must follow this structure:
    }
    ```
 
-5. Verify: Targets are loaded from `metadata.json`.
+3. Compile and verify the target in Dockerfile stages before copying the verified files into `scratch`.
+   Read the archive from `.cache/downloads/your-target/` and check executable permissions, static linking and startup before export.
+   The final path must match `release_files`.
+   For example, if the verify stage contains `/out/bin/your-target`, export the binary as follows.
 
-6. Extend the tag trigger filter in [.github/workflows/release-from-tag.yml](.github/workflows/release-from-tag.yml) with the target's `tag_prefix` followed by `-*`.
-   The `resolve-target` job derives target selection from `metadata.json` through `go tool task manifest -- get-target-from-tag <tag>`.
-   The tag workflow selects the target by its manifest-defined prefix.
-   Keep that resolution job and its reusable release call unchanged.
-   Release file selection and official versions also come from `metadata.json`.
-
-   ```yaml
-   on:
-     push:
-       tags:
-         - 'your-target-*'
+   ```dockerfile
+   FROM scratch
+   COPY --from=verify /out/bin/your-target /bin/your-target
+   ENTRYPOINT ["/bin/your-target"]
    ```
 
-   Add this filter to the existing `on.push.tags` list rather than replacing the caller workflow.
+   See the [Apache Exporter build](apache-exporter/musl.Dockerfile) for a complete example that reads a downloaded archive and verifies the executable.
 
-7. Validate: Run `TAG=your-target-local pnpm build your-target` to verify the download and build flow works.
+4. Append `your-target-*` to `on.push.tags` in the [tag workflow](.github/workflows/release-from-tag.yml).
+   Keep the other filters, target resolution and reusable workflow call intact.
+   GitHub needs a static filter even though the manifest resolves the target.
+
+5. Run `go tool task manifest -- get-target-from-tag your-target-1.0.0-1` and check that it prints `your-target`.
+6. Run `TAG=your-target-local pnpm build your-target` and [verify the archive](#build-and-package-without-publishing).
+7. Document runtime requirements and approved exceptions in the target's README.
+
+### Best Practices
+
+Use static PIE flags such as `-fPIE -pie` where supported.
+Cache Alpine or DNF downloads with `--mount=type=cache`.
+Name the version variable `{TARGET}_VERSION` and use it in the archive name and URL so upgrades require a single version edit.
 
 ### Allowed Target-Specific Variations
 
-Targets share the same root contract, but some targets vary in builder image, release contents, or runtime packaging.
-
-- Document approved target-specific variations in that target's `README.md`.
-- Keep the root `README.md` focused on shared repository behavior.
-Use the documented profiles for these targets rather than treating their differences as undocumented exceptions:
+Use each guide to check its builder, packaged files and runtime requirements before applying a change to another target.
 
 - [`nginx`](nginx/README.md)
 - [`nginx-upstream-healthcheck`](nginx-upstream-healthcheck/README.md)
@@ -485,14 +319,6 @@ Use the documented profiles for these targets rather than treating their differe
 - [`dnsmasq`](dnsmasq/README.md)
 - [`monit`](monit/README.md)
 - [`node-exporter`](node-exporter/README.md)
-
-### Best Practices
-
-- Security hardening: Use static PIE builds (`-fPIE -pie`).
-- Outputs: Verify built artifacts in Dockerfile stages before exporting them without separate verification scripts.
-- Caching: Use `--mount=type=cache` for Alpine/DNF caches.
-- Documentation: Document approved target-specific variations in each target `README.md`.
-- Version variables: Follow naming convention `{TARGET}_VERSION` for consistency inside `metadata.json`.
 
 ### musl 없는 정적 빌드 후보
 
@@ -811,190 +637,123 @@ docker run --rm --name static-builds-271-glibc-nss-recheck --pull=missing --plat
 
 ### Contributor checks
 
-Run `pnpm check` from the repository root as described in [Contributor validation](.github/CONTRIBUTING.md#contributor-validation).
-
-Builds verify static linking with readelf and executable startup with strace, plus module, plugin, and feature listings in Dockerfile stages without per-target verify scripts or upstream functional test duplication.
-Contributor checks do not establish runtime acceptance of the custom healthcheck module.
+Run `pnpm check` from the repository root after setting up [contributor validation](.github/CONTRIBUTING.md#contributor-validation).
+Dockerfile verification checks linking with `readelf`, startup with `strace` and the relevant module, plugin or feature listings.
+Neither check establishes runtime acceptance of the custom healthcheck module.
 
 ### Formal verification
 
-The `BranchLock` statechart shows how the parent and transport hold the archive lock during a branch download, including after the parent exits.
+The [branch download model](.claude/skills/formal-verification/references/branch-download/README.md) explains how a transport can retain an archive lock after its parent exits.
+Run `pnpm render:statecharts` to refresh the SVG after a Mermaid change.
 
 ![BranchLock statechart](.claude/skills/formal-verification/references/branch-download/statechart.svg)
 
-Run `pnpm render:statecharts` to regenerate the SVG from the tracked Mermaid source.
-
 ## Release Process
+
+### Release Tag Format
+
+Use `<prefix>-<version>-<suffix>`.
+Read the prefix and version from the target's manifest entry before tagging.
+
+```sh
+go tool task manifest -- get-tag-prefix nginx
+go tool task manifest -- get-official-version nginx
+go tool task manifest -- get-target-from-tag nginx-1.30.7-0.2.7-1
+```
+
+The last command validates the proposed tag without creating it.
+Use the exact version named by `version_env_var` and a nonempty suffix.
+The suffix can contain dots and dashes.
+For example, `coredns-1.15.0-1` uses suffix `1` and `nginx-1.30.7-0.2.7-1` uses `0.2.7-1`.
+The longest matching prefix wins, so `nginx-upstream-healthcheck-1.30.7-0.2.7-1` selects the healthcheck target.
+
+If you also need a GHCR image, keep the full tag within 128 ASCII characters.
+Start with a letter, digit or underscore and use only letters, digits, underscores, periods or dashes.
+A valid binary release tag outside those limits skips image publication.
 
 ### Creating a Release
 
-Push a Git tag in the [release tag format](#release-tag-format) to start the release workflow.
-
-Release tag event filters remain static in `.github/workflows/release-from-tag.yml` as required by GitHub.
-Target selection and release-file selection use `metadata.json`.
+Select the destination host and check publication permissions before tagging.
+For a [GitLab release](#gitlab-ci), confirm a compatible runner is available.
 
 ### Steps to Release
 
-1. Update versions: Edit the target entry in `metadata.json`:
+1. Update the target version in [metadata.json](metadata.json), for example `YOUR_TARGET_VERSION` to `2.0.0`.
+2. Run a [nonpublishing snapshot](#build-and-package-without-publishing) for each affected target.
+   Inspect exported binaries, archive members and the checksum before tagging.
 
-   ```json
-   {
-     "your-target": {
-       "env": {
-         "YOUR_TARGET_VERSION": "2.0.0"
-       }
-     }
-   }
-   ```
-
-2. Test build: Verify that build works locally:
-
-   ```bash
+   ```sh
    TAG=your-target-local pnpm build your-target
    ```
 
-3. Commit version updates with a title and an explanatory body.
-   In the editor, describe the reason, changes, actual verification results, and material limitations.
+3. Commit the version change with a title and body and follow the [pull request procedure](.github/CONTRIBUTING.md#commits-and-pull-requests).
 
-   ```bash
+   ```sh
    git add metadata.json
    git commit
    ```
 
-4. Create and push a release tag using the target's `tag_prefix` from `metadata.json`.
+4. Check out the approved release commit and verify the [tag mapping](#release-tag-format).
+5. Push the tag only to hosts where you intend to publish.
+   GitHub and GitLab do not replicate tags or releases between hosts.
 
-   ```bash
+   ```sh
    git tag your-target-2.0.0-1
    git push origin your-target-2.0.0-1
    ```
 
-5. CI automation: GitHub Actions automatically:
-   - Maps the tag prefix to its target.
-   - Runs Task to build the target, then GoReleaser to select release files, archive them, and generate SHA-256 checksums.
-   - Scans for vulnerabilities (Trivy).
-   - Uploads artifacts to GitHub Actions.
-   - Publishes the existing `.tgz` archive and checksum with GoReleaser in a separate job.
-   - Publishes the verified Linux amd64 image as `ghcr.io/ririnto/static-builds/<target>:<tag>` in a separate job when the release tag is also a valid container tag.
-
-### Release Tag Format
-
-Push release tags to each host where a release should be published.
-GitHub and GitLab do not replicate tags or Releases automatically.
-GitLab release publication depends on available CI capacity and a runner that supports the documented rootless build requirements.
-
-Release tags use the format `<prefix>-<version>-<suffix>`.
-
-- `prefix` is the component `tag_prefix` from `metadata.json`.
-- The manifest command selects the longest matching prefix, so `nginx-upstream-healthcheck` takes precedence over `nginx`.
-- `version` is the exact value named by the component's `version_env_var` in `metadata.json`.
-- `suffix` is non-empty free-form text and can contain dashes and dots.
-  The workflow treats the suffix as an opaque string.
-  Tags that fail either GHCR requirement still publish binary releases:
-
-  - Use only ASCII letters, digits, underscores, periods, and dashes.
-  - Use at most 128 characters.
-
-Valid examples:
-
-- `coredns-1.15.0-1` has prefix `coredns`, version `1.15.0`, and suffix `1`.
-- `nginx-1.30.7-0.2.7-1` has prefix `nginx`, version `1.30.7`, and suffix `0.2.7-1`.
-- `nginx-upstream-healthcheck-1.30.7-0.2.7-1` resolves to the longer `nginx-upstream-healthcheck` prefix.
+> [!WARNING]
+>
+> A release tag starts publication.
+> Use a snapshot for a dry run because GitLab has no draft-release mode.
 
 ## How It Works
 
-1. The caller runs `go tool task download -- <target>` to resolve source resources from `metadata.json`.
-2. The build task invokes the upstream daemonless rootless BuildKit script to execute the multi-stage Dockerfile.
-3. BuildKit exports binaries directly to the caller's explicit `--output` destination, conventionally `dist/<target>/`.
-4. Each target verifies built artifacts in its Dockerfile before exporting its `scratch` stage.
-5. GoReleaser selects the metadata-listed files directly from the build output and creates the archive and SHA-256 checksum.
-6. Separate CI publication jobs use GoReleaser to publish the existing archive without rebuilding.
+Task downloads sources and runs rootless BuildKit before GoReleaser packages the exported files.
+Use `go tool task manifest -- get-release-files <target>` to see the expected archive contents.
+For example, [Node Exporter](node-exporter/README.md) includes its license and notice.
+The nginx archives contain only the binary.
+See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/README.md) guides for the configuration supplied by their images.
 
-By default, Compose keeps BuildKit's internal state in the `buildkit-state` volume.
-To use `.cache/<target>/` as an external cache, pass `--import-cache` and `--export-cache` with local cache options after the target argument.
-GitHub release builds use the GitHub Actions cache backend with a separate scope for each target.
-Compose and GitLab package builds use daemonless rootless BuildKit.
+Keep publisher credentials out of build steps.
+On both hosts a separate publication job takes the successful build's archive, preserves it outside `dist/packages/` and passes its path as `RELEASE_ARCHIVE`.
+The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
+Select one provider per invocation.
+Before retrying, check the existing release because [GoReleaser](.goreleaser.yaml) can replace its assets.
 
 ## CI Behavior
 
-- Build-relevant pull requests run the [nonpublishing build validation workflow](.github/workflows/validate-builds.yml) for all metadata targets on native amd64 and all except the x86_64-only Vector target on native arm64.
-- Each isolated job downloads, builds with Dockerfile verification, and packages a GoReleaser snapshot before uploading an architecture-named package artifact.
-- Build validation uses read-only repository access and target/architecture-scoped GHA caches, without release credentials or shared release scopes, tag creation, or publication.
-- Archive upload includes selected release files as a workflow artifact.
-- GoReleaser creates one `.tgz` and SHA-256 checksum per tag during the build job, with publication handled separately.
-- Tag push release uses unified workflow `.github/workflows/release-from-tag.yml`.
-- The workflow resolves the target using GitHub Actions’ `GITHUB_REF_NAME` instead of setting a step-local `TAG` alias.
-- The workflow passes the release tag to the reusable `.github/workflows/template-release.yml` workflow.
-- Template builds the mapped target, scans for vulnerabilities, uploads the full `dist/<target>/` tree as an artifact, then uploads `${target}-${tag}.tgz` and `${target}-${tag}.tgz.sha256`.
+Build-relevant pull requests run [nonpublishing snapshots](.github/workflows/validate-builds.yml) on native amd64 and arm64 runners.
+Vector runs on amd64 only.
+Each job uses a separate checkout and target/architecture cache and uploads a package for that architecture without release credentials.
 
-Selected release contents:
-
-- `nginx`: `sbin/nginx` with njs and VTS modules compiled in.
-- `nginx-upstream-healthcheck`: `sbin/nginx` with upstream healthcheck, njs and VTS modules compiled in.
-- Both nginx archives contain only the executable.
-- The nginx image uses the upstream default configuration at `/config/nginx.conf`.
-- The healthcheck image also loads HTTP snippets from `/config/conf.d/`.
-- `haproxy`: `sbin/haproxy`
-- `apache-exporter`: `bin/apache-exporter`
-- `apache-httpd`: `bin/httpd`, `bin/rotatelogs`
-- `coredns`: `coredns`
-- `dnsmasq`: `sbin/dnsmasq`
-- `vector`: `bin/vector`
-- `monit`: `bin/monit`
-- [`node-exporter`](node-exporter/README.md): `bin/node_exporter`, `LICENSE`, and `NOTICE`
+On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds the selected target with its own cache, scans the exported tree with Trivy and uploads the tree, archive and checksum.
+A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
+For an eligible tag, a separate job signs in to GHCR with `--password-stdin` and publishes the Linux amd64 image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+If only one publication fails, check both destinations before retrying.
 
 ## Logging Strategy
 
-`apache-httpd` releases include both `bin/httpd` and `bin/rotatelogs` for piped logging support.
+Packaging uses verbose logs for troubleshooting, while publication runs without verbose Git output.
+Redact credentials in remote URLs before saving or sharing build logs.
+For application logs, the [Apache HTTPd package](apache-httpd/README.md) includes `rotatelogs` for piped logging.
 
 ## GitLab CI
 
-- Configure the GitLab project to use `.gitlab-ci.yaml` as its custom CI/CD configuration path after merge.
-- The GitLab check job runs Go-managed contributor checks before automatic package pipeline generation.
-- GitLab rejects merge-request pipelines at the workflow boundary and keeps existing branch and tag pipelines.
-- A branch push with an open merge request runs only its branch pipeline.
-- All GitLab branch pipelines generate a child configuration with `.gitlab/ci/package-pipeline.gitlab-ci.jsonnet`.
-- The parent trigger starts branch child pipelines automatically.
-- Run the optional manual job for each target whose artifacts you want to retain.
-- Tag pipelines resolve one target from metadata before generating the child pipeline.
-- The tag child pipeline runs automatically and publishes only after its package job succeeds.
-- The parent trigger mirrors child pipeline status.
-- Failures in optional branch builds leave the parent status unchanged.
-- Failures in automatic tag builds or publication fail the parent.
-- The package component uses `golang:alpine` and invokes Task build before GoReleaser packaging.
-- The package job installs `curl` so `go tool task download -- <target>` can follow HTTPS redirects.
-- Contributor validation and pipeline generation use `golang:alpine` with Go's default `GOTOOLCHAIN=auto` behavior honoring the `go.mod` directive.
-- The prepare job exports the rendered child pipeline, and package jobs invoke named Taskfile tasks without a separate toolchain download.
-- GitLab branch package builds retain artifacts without publishing Releases.
-- Tag publishers copy the archive from the successful package job before GoReleaser cleans its output directory and recomputes the archive checksum.
-- GoReleaser uploads the archive and checksum as generic packages and links them from the GitLab Release.
-- GitLab runs `go tool task check:go` for Go module checks, Go tests, golangci-lint, NilAway, shell formatting, and Jsonnet formatting.
-- GitHub and local hooks run `pnpm check`, which also covers Node and Java tooling.
-- The package component installs fuse-overlayfs, runc, RootlessKit, and UID mapping helpers from Alpine packages.
-- GitLab declares `APK_CACHE_DIR` in CI variables and caches signed APK files under `.cache/apk/` with a runner-isolated cache key.
-- Each job refreshes repository indexes while installing packages, and caches neither indexes nor installed system directories.
-- GitHub retains the existing Go module cache and BuildKit GHA layer cache.
-  It does not install APK packages on its Ubuntu host or persist APK cache mounts.
-- It creates user 1000 and maps `user:100000:65536` in both `/etc/subuid` and `/etc/subgid`.
-- It invokes the upstream daemonless script as that user without Docker services.
-- The runner must permit unprivileged user namespaces and rootless mounts.
-- Branches other than `main` append `-beta` to the package version.
-- Both hosts use GoReleaser for these tasks:
+Set the project's [custom CI/CD configuration path](https://docs.gitlab.com/ci/pipelines/settings/#specify-a-custom-cicd-configuration-file) to [.gitlab-ci.yaml](.gitlab-ci.yaml).
+Keep [templates/static-release.yml](templates/static-release.yml) under its current name for [component discovery](https://docs.gitlab.com/ci/components/).
+The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [generator](.gitlab/ci/package-pipeline.gitlab-ci.jsonnet) renders the child pipeline.
 
-  - Build orchestration
-  - Release-file selection
-  - Packaging
-  - Archive checksum generation
-  - Tag-triggered publication
-- The generated child pipeline includes the local component at `templates/static-release.yml`.
-- GitLab component discovery requires the conventional `templates/*.yml` filename, so `templates/static-release.yml` remains the supported exception to the `.yaml` filename rule.
-- The parent configuration uses the supported custom configuration path documented by [GitLab](https://docs.gitlab.com/ci/pipelines/settings/#specify-a-custom-cicd-configuration-file), while the local component follows [GitLab's component discovery convention](https://docs.gitlab.com/ci/components/).
-- The Task entrypoint queries `go tool task manifest -- get-release-files <target>`.
-  Native GoReleaser file filters preserve the root, `bin`, and `sbin` paths.
-- Both hosts export the GoReleaser archive and its SHA-256 checksum file.
+- **Branch builds** start a child pipeline after `go tool task check:go` passes.
+  Select a manual job for each target whose artifacts you want.
+  Branch packages stay in CI and carry `-beta` on every branch except `main`.
+  Optional build failures leave the parent status unchanged.
+- **Open merge requests** receive only the branch pipeline for each push because the workflow excludes separate merge request pipelines.
+- **Tags** select one target and publish automatically after its build succeeds.
+  The trigger mirrors child status, so a failed tag build or publication fails the parent pipeline.
 
-GitHub publishing uses GoReleaser with `GITHUB_TOKEN`.
-The separate GHCR publishing job passes the same GitHub Actions token to `docker login --password-stdin` as `GITHUB_TOKEN`, replacing the previous `GHCR_TOKEN` name.
-GoReleaser creates the release or replaces its existing archive asset.
-The configuration uses the tag as the release title and publishes releases with `draft: false` and `prerelease: "false"`.
-Reruns apply this configuration to existing releases.
-The workflow resolves the target from its tag prefix and uses GoReleaser with `--skip=validate` for target-prefixed tags.
+Check CI capacity and [rootless runner permissions](.github/CONTRIBUTING.md#target-builds-and-packaging) if a job cannot start.
+The triggering user needs release access and any required protected-tag permissions.
+Enable package uploads for the project.
+The publisher uses the existing [GitLab job token](https://goreleaser.com/customization/publish/scm/gitlab/) to upload the archive and checksum to the Generic Package Registry and link them from the release.
+For a self-managed instance, check the checkout's origin, `CI_API_V4_URL` and `CI_SERVER_URL` before changing credentials.

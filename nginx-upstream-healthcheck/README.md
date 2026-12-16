@@ -1,7 +1,7 @@
 # NGINX Upstream Healthcheck
 
-This target builds the NGINX Open Source stable release pinned in `metadata.json` as a static musl PIE with active HTTP and stream health checks, njs, and VTS metrics.
-The healthcheck code is compiled into the binary as `ngx_http_upstream_healthcheck_module`.
+This target builds the stable NGINX Open Source release as a static musl PIE with active HTTP and stream health checks, njs and VTS metrics.
+The [native healthcheck module](ngx_http_upstream_healthcheck_module/ngx_http_upstream_healthcheck_module.c) runs probes against NGINX's selected peer.
 
 This target owns its sources, operational configuration, account files, and optional examples independently of the nginx target.
 It never consumes nginx build outputs or release packages.
@@ -10,49 +10,31 @@ It never consumes nginx build outputs or release packages.
 
 Build this target with `TAG=nginx-upstream-healthcheck-local go tool task snapshot -- nginx-upstream-healthcheck`.
 
-Build metadata selects the NGINX, njs, QuickJS-NG, and VTS release versions.
+Check the [manifest](../metadata.json) or run `go tool task manifest -- get-env nginx-upstream-healthcheck` for the NGINX, njs, QuickJS-NG and VTS versions.
+The [Dockerfile](musl.Dockerfile) links the modules and QuickJS-NG statically without optional libxslt support.
+The healthcheck module needs no extra runtime library.
 
-| Component | Version | Purpose |
-| --- | --- | --- |
-| NGINX Open Source | `NGINX_VERSION` | Provides the HTTP and stream servers. |
-| njs | 1.0.2 | Provides JavaScript scripting in HTTP and stream. |
-| QuickJS-NG | 0.18.0 | Provides the recommended JavaScript engine for njs. |
-| nginx-module-vts | 0.2.7 | Provides NGINX traffic metrics. |
+Find the exported installation under `dist/nginx-upstream-healthcheck/`.
+Release tags use the `nginx-upstream-healthcheck` prefix with the NGINX version.
+The archive contains only `sbin/nginx`.
 
-The build statically compiles the official njs NGINX module and selects the supported `qjs` engine explicitly.
-QuickJS-NG is linked statically through its normal CMake build.
-The build disables optional libxslt support.
-The build output is `dist/nginx-upstream-healthcheck/`.
-Release tags use the `nginx-upstream-healthcheck` prefix and take their version from `NGINX_VERSION`.
-
-Release archives contain only `sbin/nginx`.
-Documentation and optional configuration examples remain in the repository and are excluded from images, build outputs, and release archives.
-The [healthcheck example](examples/config/nginx.conf) shows these configurations:
-
-- HTTP
-- HTTPS
-- TLS-only
-- Stream TCP
-- TLS stream
-- Protected localhost metrics
-It uses `backend-ca.pem` beside the configuration as an example trust bundle, which you must provide for your backends.
-Replace its resolver and backend names for your environment before using it.
-Canonical `metadata.json` selects only the binary for release packaging.
-The healthcheck profile needs no additional runtime library.
+Use the [complete example](examples/config/nginx.conf) for HTTP, HTTPS, TLS-only, stream TCP and TLS probes and localhost metrics.
+The example stays in the repository.
+Set the resolver, backend names and listeners for your environment and supply the backend CA bundle.
 
 ## Start the image or release archive
 
 The binary has a compiled prefix of `/home/nobody` and a default configuration path of `config/nginx.conf` beneath that prefix.
 The scratch image places the installed files at `/` and starts `/sbin/nginx -p / -g 'daemon off;'`.
-It includes the target-owned operational `config/nginx.conf`, its HTTP include directory `config/conf.d`, runtime directories, and minimal `nobody` user and group records with ID 65534 for the workers.
+It includes the [operational configuration](config/nginx.conf), its HTTP include directory `config/conf.d`, runtime directories, and minimal `nobody` user and group records with ID 65534 for the workers.
 The master starts as root and drops worker privileges to that account.
 Mount your own configuration at `/config/nginx.conf` or HTTP snippets under `/config/conf.d`.
 The base configuration retains the upstream default HTTP server and includes `conf.d/*.conf` within its HTTP context.
 Keep `/logs` and any configured temporary directories writable.
 The default image writes its PID to `/logs/nginx.pid` and logs beneath `/logs`.
 
-The release archive contains only the binary, without configuration, account databases, or runtime directories.
-Extract it into a directory of your choice and pass an absolute prefix with `-p` to override `/home/nobody`.
+For an archive deployment, supply the configuration, account records and runtime directories.
+Extract the archive into a directory of your choice and pass an absolute prefix with `-p` to override `/home/nobody`.
 Copy and adapt the repository healthcheck example as `<prefix>/config/nginx.conf` after replacing its resolver, backends, and listener addresses.
 Its HTTP and stream sections form a complete top-level configuration, not an HTTP-only `config/conf.d` snippet.
 Provide your backend CA at `<prefix>/config/backend-ca.pem`.
@@ -64,14 +46,13 @@ Create writable `logs`, `client_body_temp`, and `proxy_temp` directories under t
 
 ## njs scripting
 
-Both NGINX targets include njs 1.0.2 for HTTP and stream scripting.
-The release fixes XML security issues CVE-2026-101025 and CVE-2026-101019 and changes XML node-mutation compatibility and Fetch response validation.
+Both NGINX targets include njs for HTTP and stream scripting.
+The njs 1.0.2 release fixes XML security issues CVE-2026-101025 and CVE-2026-101019 and changes XML node-mutation compatibility and Fetch response validation.
 Review the [official njs 1.0.2 release notes](https://nginx.org/en/docs/njs/changes.html#njs1.0.2) before upgrading existing scripts that use XML or Fetch.
 Set `js_engine qjs;` in each context that imports an njs script.
 The [official engine guidance](https://nginx.org/en/docs/njs/engine.html) recommends QuickJS for new configurations.
 
-The existing C module performs active probes against NGINX's selected peer and shares health state across workers.
-The target already compiles njs with QuickJS-NG, but the available JavaScript APIs do not provide the peer and socket operations this checker needs.
+Use njs for application scripts and the native module for probes that require peer selection and direct socket access.
 
 | Capability | njs support | Fit for these checks |
 | --- | --- | --- |
@@ -81,10 +62,6 @@ The target already compiles njs with QuickJS-NG, but the available JavaScript AP
 | Arbitrary TCP and TLS-only probes | Stream njs supports session callbacks and HTTPS fetches. | It exposes no general outbound TCP client or TLS-only client that stops after certificate verification. |
 | Resolved peer and routing APIs | NGINX exposes upstream peer storage to native modules. | njs has no API for the actual resolved peer address or the peer used by client routing. |
 | Native module loading | [`js_load_http_native_module`](https://nginx.org/en/docs/http/ngx_http_js_module.html#js_load_http_native_module) and [`js_load_stream_native_module`](https://nginx.org/en/docs/stream/ngx_stream_js_module.html#js_load_stream_native_module) load native modules. | A custom C module would still be required to add peer and socket APIs, so this does not reduce maintenance. |
-
-The target uses QuickJS-NG 0.18.0 with njs 1.0.2 and links both into the static NGINX binary.
-Using njs for the current probe contract would still require custom C integration for upstream peer selection and event-driven socket work.
-The existing C implementation therefore remains the smaller maintained path for dynamic multi-address peers and arbitrary stream protocols.
 
 ## HTTP health checks
 
@@ -125,16 +102,14 @@ HTTP `type=tls` succeeds after a verified handshake and does not synthesize an H
 | `concurrency` | Limits simultaneous probes within the upstream group. |
 | `shm_size` | Sets the shared health state size for the upstream group. |
 
-The HTTP checks use these defaults.
+### Scheduling HTTP and stream probes
 
-- Check interval of five seconds
-- Timeout of one second
-- Failure threshold of three checks
-- Recovery threshold of two checks
-- Concurrency of 16 probes
-- Health state zone of one mebibyte
+Both protocols use the same scheduling defaults.
+For example, with the default five-second interval, three consecutive failures can take longer than 15 seconds to detect.
+See `ngx_http_upstream_healthcheck_create_srv_conf` and `ngx_stream_upstream_healthcheck_create_srv_conf` in the [module source](ngx_http_upstream_healthcheck_module/ngx_http_upstream_healthcheck_module.c) for all defaults.
+The [example](examples/config/nginx.conf) overrides timing for individual upstreams.
 
-For HTTP and stream checks with `interval=N`, worker zero scans for due probes on scheduling ticks spaced N apart.
+With `interval=N`, worker zero scans for due probes every N time units.
 A probe that completes after its scheduling tick re-arms its next due time from completion time, plus N.
 The next tick can arrive before that due time, so checks commonly run at up to about twice the configured interval even when probes finish before the next tick.
 Long probes and concurrency limits can extend that delay.
@@ -157,10 +132,6 @@ An expectation succeeds when its bytes appear in the response after the `min_rec
 The default response buffer is 4096 bytes, and `max_response` can change its size.
 A connection failure, timeout, early close, unmet expectation, or full unmatched buffer fails the check.
 A send without an expectation or `min_recv` confirms transport and write success only.
-
-The stream interval defaults to five seconds and its timeout defaults to one second.
-The default failure threshold is three checks and the recovery threshold is two checks.
-The default concurrency is 16 probes, the shared health state defaults to one mebibyte, and the default response buffer is 4096 bytes.
 
 ## DNS and peer lifecycle
 
@@ -189,43 +160,20 @@ Third-party balancers with different peer storage are outside this target's supp
 The metric labels include the upstream, configured server, resolved peer address, and backup role.
 Use a separate VTS endpoint when you also need traffic metrics.
 
-| Metric family | Examples |
+Use the `nginx_healthcheck_` prefix for HTTP and `nginx_stream_healthcheck_` for stream.
+For example, query `nginx_healthcheck_peer_up` or `nginx_stream_healthcheck_peer_up` to check routing eligibility.
+
+| Question | What to inspect |
 | --- | --- |
-| HTTP peer state | `nginx_healthcheck_peer_up`, `nginx_healthcheck_check_status`, `nginx_healthcheck_check_code`, and `nginx_healthcheck_check_result`. |
-| Stream peer state | `nginx_stream_healthcheck_peer_up`, `nginx_stream_healthcheck_check_status`, and `nginx_stream_healthcheck_check_result`. |
-| Per-peer counters | Completed checks, failed checks, and transitions from ready to down. |
-| Per-peer timing | Last check duration, time since state change, and last check timestamp. |
-| Upstream state | Active probes, scheduler freshness, configured concurrency, and checker errors. |
+| Can this peer receive traffic? | Check `peer_up`, the administrative state and rise or fall streaks. |
+| How did the last probe finish? | Read `check_status` and `check_result`, plus `check_code` for HTTP. |
+| Is the peer unstable? | Compare completed checks, failures, transitions to down, duration, state age and last check time. |
+| Is the scheduler falling behind? | Check the last scan, worker PID, active probes, concurrency limit, limited scans and memory failures. |
 
-HTTP peer metrics use the `nginx_healthcheck_` prefix and stream peer metrics use `nginx_stream_healthcheck_`.
-Both families include these peer metrics:
-
-- Readiness
-- Administrative state
-- Checks
-- Failures
-- Transitions
-- One-hot result classification
-- Duration
-- State age
-- Last check time
-- Rise and fall streaks
-HTTP metrics also expose the last parsed HTTP status code.
-Upstream metrics expose:
-
-- Last peer scan
-- Active probes
-- Checker worker PID
-- Concurrency
-- Concurrency-limited scans
-- Memory failures
-
-An untested peer reports check status `-1` and must not be treated as a successful check.
-Peer check status is `-1` before a result, `0` for failure, and `1` for success.
-This boolean describes the last completed probe, while `peer_up` describes current routing eligibility.
+Treat `check_status` of `-1` as untested, `0` as failure and `1` as success.
+The last completed result can differ from current routing eligibility.
 Local resource failures or shutdown aborts can classify the peer as `SOCKERR` while retaining its previous completed boolean result.
 The `check_result` metric families emit one series for each result name on every peer, with one current result set to `1` and all others set to `0`.
-The older boolean status and HTTP code gauges remain available.
 TLS-only checks report no HTTP response code because they do not send an HTTP request.
 The transition counter records failures and resource failures that change a ready peer to down.
 It does not count a successful recovery as another failure.
@@ -262,7 +210,7 @@ The NGINX results classify the point where each probe succeeded or failed while 
 
 ## Build and contributor checks
 
-Build this target with `TAG=nginx-upstream-healthcheck-local go tool task snapshot -- nginx-upstream-healthcheck`.
+After the [snapshot build](#build-and-packaged-files), check the verification logs.
 Both verification stages in the [Dockerfile](musl.Dockerfile) check executable permissions, ELF format, and static linking.
 The CentOS stage also checks that the ELF type is `EXEC` or `DYN`.
 Both stages run [`nginx -V`](https://nginx.org/en/docs/switches.html) under `strace` to confirm the binary starts and reports its version, compiler, and configure parameters.

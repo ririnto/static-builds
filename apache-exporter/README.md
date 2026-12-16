@@ -4,16 +4,13 @@ This target builds the upstream Apache Exporter source into a statically linked 
 
 ## Build Options (Explicit)
 
-- `musl.Dockerfile` uses a Go builder image based on Alpine and compiles with `CGO_ENABLED=0`, `GOOS=linux`, and the BuildKit `TARGETARCH`.
-- The build writes `${TARGET_PREFIX}/bin/apache-exporter` and defaults `TARGET_PREFIX` to `/out`.
-- The build injects `APACHE_EXPORTER_VERSION` into the upstream version variable with Go linker flags.
+The [Dockerfile](musl.Dockerfile) defines the Go build and version linker flags.
 
 ## Allowed Target-Specific Variations
 
-- This target uses a Go/Alpine builder and a pure-Go build path instead of the Alpine C toolchain pattern used by other targets.
+- The pure-Go binary needs no C runtime.
 - The release archive contains `bin/apache-exporter`.
 - The container exposes port `9117` and starts `./bin/apache-exporter`.
-- Run `--version` to inspect the binary after a build.
 
 ## How to Verify
 
@@ -29,6 +26,8 @@ Run the `--version` command in a Linux environment that can execute the architec
 On a [configured native Linux host](../README.md#prerequisites), build a nonpublishing snapshot as a non-root user and check the version.
 
 ```bash
+set -eo pipefail
 TAG=apache-exporter-local go tool task snapshot -- apache-exporter
-./dist/apache-exporter/bin/apache-exporter --version 2>&1 | grep -F '1.1.3'
+version=$(go tool task manifest -- get-official-version apache-exporter)
+./dist/apache-exporter/bin/apache-exporter --version 2>&1 | grep -F -- "$version"
 ```

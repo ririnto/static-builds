@@ -7,16 +7,14 @@ NGINX Open Source does not publish a separate LTS line.
 
 ## Modules and Features
 
-- Protocol/security modules: `--with-http_ssl_module`, `--with-http_v2_module`, `--with-http_v3_module`, and `--with-stream_ssl_module`.
-- Utility modules: `--with-http_stub_status_module`, `--with-http_gzip_static_module`, `--with-stream_realip_module`, and `--with-stream_ssl_preread_module`.
-- Third-party modules include VTS and the njs HTTP and stream modules.
-- Explicit removals: selected HTTP modules are disabled with `--without-*` flags, including `fastcgi`, `uwsgi`, `scgi`, and `memcached`.
+The [Dockerfile](musl.Dockerfile) selects HTTP SSL, HTTP/2, HTTP/3, stream SSL, status, gzip static, stream real IP, and stream SSL preread modules.
+It includes VTS and the njs HTTP and stream modules.
+FastCGI, uWSGI, SCGI, and memcached modules are disabled.
 
 ## Allowed Target-Specific Variations
 
 - This target packages only `sbin/nginx`.
-- It includes the QuickJS-NG engine with `js_engine qjs` and excludes optional libxslt support.
-- It excludes active upstream healthchecks.
+- For active upstream probes, use the [healthcheck target](../nginx-upstream-healthcheck/README.md).
 
 ## Runtime configuration
 
@@ -36,14 +34,8 @@ The njs 1.0.2 release fixes XML security issues CVE-2026-101025 and CVE-2026-101
 It also changes XML node-mutation compatibility and Fetch response validation.
 Review the [official njs 1.0.2 release notes](https://nginx.org/en/docs/njs/changes.html#njs1.0.2) before upgrading existing scripts that use XML or Fetch.
 
-The Dockerfile performs these checks before exporting the built installation:
-
-- Static linking assertions
-- Executable permission checks
-
-Upstream njs runtime behavior is not re-tested by this target.
-The custom [healthcheck target](../nginx-upstream-healthcheck/README.md) validates its healthcheck configuration.
-Run `go tool task check:shfmt` from the repository root to check maintained shell formatting.
+The Dockerfile checks executable permissions, static linking and startup before export.
+Run your scripts against the built binary to check application behavior.
 
 ## How to Verify
 
@@ -76,30 +68,13 @@ The source-backed commands below capture the same introspection surfaces, but do
 
 ### Regenerate the snapshot
 
-From the repository root, use the [GoReleaser configuration](../.goreleaser.yaml) to build and package the target selected by the current metadata, then run the capture commands on a compatible Linux host.
-The default build platform is `linux/amd64`.
-The build caller invokes Task to download the inputs and run rootless BuildKit, including the Dockerfile verify stage.
-These commands assume the GoReleaser artifact directory.
-Adjust the paths when invoking the low-level Task build with a different `--output` destination.
+Follow the [runtime capture procedure](../.github/CONTRIBUTING.md#capturing-runtime-output) on a compatible Linux host.
+Run these commands from the repository root with the current metadata.
 
 ```bash
 TAG=nginx-local go tool task snapshot -- nginx
 ./dist/nginx/sbin/nginx -V 2>&1
 ```
-
-Record these details with any replacement output:
-
-- Capture date
-- Repository revision
-- Selected metadata versions
-- Build platform
-- Build environment
-- Exact commands
-- Results
-
-Preserve errors and distinguish build results from the host captures above.
-A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
-The historical output below has been preserved without running these commands for this documentation change.
 
 ```text
 nginx version: nginx/1.30.0
