@@ -6,7 +6,7 @@ This target builds a static PIE `dnsmasq` binary from source.
 
 ### Build Options (Explicit)
 
-- `musl.Dockerfile` runs upstream `make install` with hardened static flags (`-static -static-pie`) for the default build.
+- The [musl Dockerfile](musl.Dockerfile) runs upstream `make install` with hardened static PIE flags for the default build.
 - The `dnsmasq` build leaves the selected release's compile-time feature toggles at their upstream defaults when it runs `make`.
 - GNU coreutils supplies the version sorting required by upstream's version detection script.
 
@@ -17,7 +17,6 @@ This target builds a static PIE `dnsmasq` binary from source.
 
 ## Allowed Target-Specific Variations
 
-- This target follows upstream `dnsmasq` defaults for much of its compile-time feature surface instead of passing many repository-specific feature toggles.
 - The approved release artifact for this target is the static `sbin/dnsmasq` binary.
 - Treat `dnsmasq -v` and `dnsmasq --help` as the authoritative runtime contract for this target's allowed feature set.
 - The `musl.Dockerfile` verify stage checks static linking and executable permissions.
@@ -35,11 +34,12 @@ This target builds a static PIE `dnsmasq` binary from source.
 
 ### glibc static PIE candidate
 
-`glibc.Dockerfile` builds the static PIE with the native GCC and glibc toolchain in `debian:13.8`.
+The [glibc Dockerfile](glibc.Dockerfile) uses the Debian image in [metadata.json](../metadata.json) for its native GCC and glibc toolchain.
 Snapshots and releases package the `sbin/dnsmasq` built by `musl.Dockerfile`.
 
 Build on a native Linux host with rootless BuildKit.
-Set `BUILDKIT_PLATFORM` to `linux/amd64` on an amd64 host.
+The example targets arm64.
+On an amd64 host, change `BUILDKIT_PLATFORM` to `linux/amd64` unless you have configured emulation.
 
 ```sh
 go tool task download -- dnsmasq

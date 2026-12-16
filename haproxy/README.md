@@ -6,41 +6,26 @@ This target builds a static PIE `haproxy` binary for musl-based deployments.
 
 ### Build Options (Explicit)
 
-- TLS/QUIC stack: `USE_OPENSSL=1`, `USE_QUIC=1`, `USE_QUIC_OPENSSL_COMPAT=1`, and `USE_KTLS=1`.
-- Regex stack: `USE_PCRE2=1` and `USE_PCRE2_JIT=1`.
-- Embedded subsystems: `USE_LUA=1`, `USE_PROMEX=1`, and the HAProxy OpenTelemetry addon via `EXTRA_MAKE`.
-- OpenTelemetry addon variables: `OTEL_STATIC=1` and `OTEL_USE_VARS=1`.
-- Linux runtime features:
-
-  - `USE_EPOLL=1`
-  - `USE_TPROXY=1`
-  - `USE_LINUX_TPROXY=1`
-  - `USE_LINUX_SPLICE=1`
-  - `USE_SHM_OPEN=1`
-  - `USE_TFO=1`
-  - `USE_CPU_AFFINITY=1`
-- Explicit threading policy: `USE_THREAD=0` with `USE_PTHREAD_EMULATION=1`.
+The [Dockerfile](musl.Dockerfile) selects the TLS, QUIC, PCRE2 JIT, Lua, Prometheus, OpenTelemetry, and Linux runtime features.
+The Linux profile includes epoll, transparent proxying, splice, shared memory, TCP Fast Open, and CPU affinity.
+It builds a single-thread profile with pthread emulation.
 
 ### Runtime/Packaging Profile
 
 - `haproxy -vv` reports the defaults and enabled features in [Runtime Introspection Output](#runtime-introspection-output).
 - The external HAProxy OpenTelemetry addon provides OpenTelemetry support.
 - HAProxy's native `USE_OT` option is not enabled, so `Feature list` reports `-OT` while the runtime filter list includes `[OTEL] opentelemetry`.
-- `BACKTRACE` is inherited from the `linux-musl` target defaults.
-- `Feature list` reports `+BACKTRACE` without an explicit `USE_BACKTRACE` setting in the Dockerfile.
-- `THREAD_DUMP` is inherited from the `linux-musl` target defaults.
-- `Feature list` reports `+THREAD_DUMP` without an explicit `USE_THREAD_DUMP` setting in the Dockerfile.
+- The `linux-musl` defaults explain `+BACKTRACE` and `+THREAD_DUMP` even without explicit Makefile options.
 
 ### Private Build Inputs
 
-- Source archives listed in root `metadata.json` are the `.cache/downloads/haproxy/` prefetch inputs for this target.
+- Check the [manifest](../metadata.json) for source archives under `.cache/downloads/haproxy/`.
 - The package registry supplies `c-ares-dev`, `curl-dev`, `curl-static`, and `pkgconf` as APK packages outside the `.cache/downloads/haproxy/` source cache.
 - `pkg-config` only reads local `.pc` metadata from APK packages and `/opt/lib/pkgconfig`.
 - The OpenTelemetry dependency stages use C++17 and the SDK's `OTELCPP_*` CMake options.
 - The wrapper's bundled SDK patches also apply to the SDK version selected in `metadata.json`.
 - rapidyaml's source archive extracts into `rapidyaml.v<version>`.
 - `HAPROXY_OTEL_ADDON_VERSION` selects the addon's release tag.
-- OTLP network export uses HTTP with `OTELCPP_WITH_OTLP_HTTP=ON` and `OTELCPP_WITH_OTLP_GRPC=OFF`.
 - The target does not download or build gRPC, grpc-proto, or RE2.
 - Protobuf, Abseil, and opentelemetry-proto remain required for OTLP/HTTP serialization.
 - The SDK uses the prefetched nlohmann JSON archive through CMake's `FETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON` option.
@@ -51,7 +36,6 @@ This target builds a static PIE `haproxy` binary for musl-based deployments.
 
 ## Allowed Target-Specific Variations
 
-- This target enables `USE_THREAD=0` and ships a single-thread HAProxy profile.
 - OpenTelemetry support is provided by `haproxytech/haproxy-opentelemetry` plus `opentelemetry-c-wrapper` and `opentelemetry-cpp` static libraries.
 - Lua support, the Prometheus exporter, QUIC, KTLS, and shared-memory runtime support are approved parts of this target's runtime profile.
 - The release artifact for this target is limited to the static `sbin/haproxy` binary.

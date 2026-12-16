@@ -6,9 +6,7 @@ This target builds a static PIE `monit` binary and links required libraries stat
 
 ### Build Options (Explicit)
 
-- Configure options: `--without-pam` and `--with-largefiles`.
-- The build links the `src` and `libmonit/src` archives into the static PIE `${TARGET_PREFIX}/bin/monit`.
-- Static linkage explicitly includes OpenSSL (`libssl.a`, `libcrypto.a`) and zlib (`libz.a`).
+- The [Dockerfile](musl.Dockerfile) configures large-file support without PAM.
 
 ### Runtime/Packaging Snapshot
 
@@ -16,44 +14,14 @@ This target builds a static PIE `monit` binary and links required libraries stat
 
 ## Allowed Target-Specific Variations
 
-- This target relinks built object archives into a final static PIE `bin/monit` binary instead of relying only on the default upstream install output.
-- Static linkage against OpenSSL and zlib archives is an approved part of this target profile.
-- The release archive contains `bin/monit`.
+The build relinks the `src` and `libmonit/src` archives with static OpenSSL and zlib to produce `bin/monit`.
+Use that binary for deployment because the upstream install step alone does not produce the required static PIE.
 
 ## Runtime Defaults
 
-Build features reported by the historical `monit -V` snapshot:
-
-- `Built with ssl, with ipv6, with compression, without pam and with large files`
-
-Command line options and services (from `monit -h`):
-
-- Default daemon mode runs in background
-- Control file can be specified via `-c file`
-- Daemon interval can be set via `-d n` (n seconds)
-- Group name for commands can be set via `-g name`
-- Log file can be specified via `-l logfile`
-- PID file can be specified via `-p pidfile`
-- State file can be set via `-s statefile`
-- Foreground mode available via `-I` flag
-- Batch command line mode available via `-B` flag
-- Syntax check via `-t` flag
-- Verbose modes: `-v` and `-vv`
-
-Monit supports commands including:
-
-- `start`
-- `stop`
-- `restart`
-- `monitor`
-- `unmonitor`
-- `reload`
-- `status`
-- `summary`
-- `report`
-- `quit`
-- `validate`
-- `procmatch`
+Run `monit -V` to see the features in your build and `monit -h` for its commands and defaults.
+Use `-I` to keep Monit in the foreground and `-t` to check syntax before starting a service.
+The [historical output](#runtime-introspection-output) below records the full option list for the captured build.
 
 ## Runtime Introspection Output
 
@@ -75,31 +43,14 @@ The source-backed commands below capture the same introspection surfaces, but do
 
 ### Regenerate the snapshot
 
-From the repository root, use the [GoReleaser configuration](../.goreleaser.yaml) to build and package the target selected by the current metadata, then run the capture commands on a compatible Linux host.
-The default build platform is `linux/amd64`.
-The build caller invokes Task to download the inputs and run rootless BuildKit, including the Dockerfile verify stage.
-These commands assume the GoReleaser artifact directory.
-Adjust the paths when invoking the low-level Task build with a different `--output` destination.
+Follow the [runtime capture procedure](../.github/CONTRIBUTING.md#capturing-runtime-output) on a compatible Linux host.
+Run these commands from the repository root with the current metadata.
 
 ```bash
 TAG=monit-local go tool task snapshot -- monit
 ./dist/monit/bin/monit -V
 ./dist/monit/bin/monit -h
 ```
-
-Record these details with any replacement output:
-
-- Capture date
-- Repository revision
-- Selected metadata versions
-- Build platform
-- Build environment
-- Exact commands
-- Results
-
-Preserve errors and distinguish build results from the host captures above.
-A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
-The historical output below has been preserved without running these commands for this documentation change.
 
 ### monit -V
 

@@ -2,7 +2,7 @@
 
 This target builds Prometheus Node Exporter for Linux amd64 and arm64.
 The upstream [Makefile](https://github.com/prometheus/node_exporter/blob/master/Makefile) uses Promu for Linux builds.
-The Dockerfile uses the same Go package, disables CGO, and sets the upstream version field from `metadata.json`.
+The [Dockerfile](musl.Dockerfile) uses the same Go package, disables CGO, and sets the upstream version field from [metadata.json](../metadata.json).
 See the upstream [Promu configuration](https://github.com/prometheus/node_exporter/blob/master/.promu.yml) for the binary name, linker flags, and platform scope.
 
 The release archive contains `bin/node_exporter`, `LICENSE`, and `NOTICE`.

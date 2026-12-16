@@ -6,7 +6,7 @@ This target builds a static CoreDNS binary from source using Go.
 
 ### Build Options (Explicit)
 
-- Build command: `make coredns GOTOOLCHAIN=local CGO_ENABLED=0 BUILDOPTS="-v -trimpath"`.
+- The [Dockerfile](musl.Dockerfile) defines the build command and options.
 - `GOTOOLCHAIN=local` uses the compiler installed by the Go builder image selected in `metadata.json`.
 - The local toolchain setting overrides the upstream Makefile's older compiler selection and prevents an automatic toolchain download.
 - `CGO_ENABLED=0` forces a pure-Go build without libc runtime dependencies.
@@ -54,31 +54,14 @@ The source-backed commands below capture the same introspection surfaces, but do
 
 ### Regenerate the snapshot
 
-From the repository root, use the [GoReleaser configuration](../.goreleaser.yaml) to build and package the target selected by the current metadata, then run the capture commands on a compatible Linux host.
-The default build platform is `linux/amd64`.
-The build caller invokes Task to download the inputs and run rootless BuildKit, including the Dockerfile verify stage.
-These commands assume the GoReleaser artifact directory.
-Adjust the paths when invoking the low-level Task build with a different `--output` destination.
+Follow the [runtime capture procedure](../.github/CONTRIBUTING.md#capturing-runtime-output) on a compatible Linux host.
+Run these commands from the repository root with the current metadata.
 
 ```bash
 TAG=coredns-local go tool task snapshot -- coredns
 ./dist/coredns/coredns -version
 ./dist/coredns/coredns -plugins
 ```
-
-Record these details with any replacement output:
-
-- Capture date
-- Repository revision
-- Selected metadata versions
-- Build platform
-- Build environment
-- Exact commands
-- Results
-
-Preserve errors and distinguish build results from the host captures above.
-A current-metadata build produces a new snapshot and does not reconstruct the unknown historical environment.
-The historical output below has been preserved without running these commands for this documentation change.
 
 ### coredns -version
 

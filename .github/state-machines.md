@@ -1,14 +1,14 @@
 # State machines
 
-This inventory covers maintained source, Dockerfiles, contributor checks, and release configurations.
-This repository verifies its own build and delivery behavior.
+Use these transitions to locate the implementation and decide which failures need runtime evidence.
+The workflow descriptions come from source inspection.
 
 ## Downloads and metadata
 
 | Machine | Transitions | Contract and evidence |
 | --- | --- | --- |
-| Metadata parsing | Input, object or array traversal, decoded value, result or error. | `internal/metadata/parser.go` preserves member order for command output and rejects unsupported input through errors. |
-| Target resolution | Arguments, manifest lookup, rendered downloads or query output. | `cmd/download` and `cmd/metadata` reject unknown targets before downloading or returning target metadata. |
+| Metadata parsing | Input, object or array traversal, decoded value, result or error. | [The parser](../internal/metadata/parser.go) preserves member order for command output and rejects unsupported input through errors. |
+| Target resolution | Arguments, manifest lookup, rendered downloads or query output. | [Download](../cmd/download/main.go) and [metadata](../cmd/metadata/main.go) reject unknown targets before downloading or returning target metadata. |
 | Release download | Cache lookup, existing archive or fetch, temporary file, rename. | A nonempty cached release archive skips the fetch. |
 | Branch download | Lock wait, ownership, refresh, deferred cleanup. | Every branch call refreshes its archive while holding the destination lock. |
 | Fetch retry | Attempt, failed process, bounded delay, next attempt or exhaustion. | Successful nonempty downloads replace the destination through a sibling-file rename. |
@@ -21,18 +21,17 @@ The model does not prove download integrity, retry liveness, or concurrent publi
 
 | Machine | Transitions | Contract and evidence |
 | --- | --- | --- |
-| Build task | Metadata arguments, caller-supplied client options, filtered repository context, rootless BuildKit and export. | `Taskfile.yaml` propagates failed commands before the next build phase. |
+| Build task | Metadata arguments, caller-supplied client options, filtered repository context, rootless BuildKit and export. | [Task](../Taskfile.yaml) propagates failed commands before the next build phase. |
 | Docker artifact | Source, configure, compile, install, static verification, final copy. | Each target's final stage depends on its verify stage. |
-| GitHub release | Resolve tag, validate version, build, scan, package, upload, publish. | `.github/workflows/template-release.yml` publishes only after the release job succeeds. |
-| Release retry | Existing release or missing release, asset replacement or release creation. | GoReleaser owns release creation and asset replacement through `.goreleaser.yaml`. |
-| GitLab package | Branch pipeline, generated configuration, automatic child pipeline, manual build, artifacts. | Every branch offers manual builds and only `main` omits the `-beta` suffix. |
-| Contributor hooks | Git operation, checks, success or blocked operation. | Both tracked hooks invoke the complete contributor checks. |
+| GitHub release | Resolve tag, validate version, build, package, scan, upload, publish. | The [package and image publishers](workflows/template-release.yml) depend on a successful build job and can fail independently. |
+| Release retry | Existing release or missing release, asset replacement or release creation. | [GoReleaser](../.goreleaser.yaml) can replace existing release assets on retry. |
+| GitLab package | Branch pipeline, generated configuration, automatic child pipeline, manual build, artifacts. | [Branch builds](../README.md#gitlab-ci) stop at artifacts, while matching tags can publish after a successful build. |
+| Contributor hooks | Git operation, checks, success or blocked operation. | A failed [contributor check](CONTRIBUTING.md#git-hooks) blocks both commit and push. |
 
 Static verification checks metadata-selected release executables, including Apache HTTPd's `rotatelogs`.
 Each released executable must have executable permissions and be identified as a statically linked ELF artifact.
 Build verification checks executable startup under strace and module, plugin, or feature listings and rejects ELF interpreters or shared-library dependencies with readelf.
-It does not repeat upstream functional tests.
-The workflow descriptions come from source inspection.
+These checks do not cover upstream application behavior.
 
 ## Custom healthcheck
 
@@ -48,5 +47,4 @@ The [module source](../nginx-upstream-healthcheck/ngx_http_upstream_healthcheck_
 | Peer membership | Discovered, referenced by probes, removed from upstream, reclaimed. | In-flight probes retain the peer state until completion. |
 | Status response | Shared state snapshot, status serialization, HTTP response. | Status reports expose health and checker activity without changing the health decision. |
 
-Markdown and lint rules traverse input syntax within one invocation and retain no cross-invocation lifecycle.
 No runtime interleaving proof covers the custom module's shared memory, TLS, timers, reloads, or peer replacement.
