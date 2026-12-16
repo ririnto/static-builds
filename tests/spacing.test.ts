@@ -19,14 +19,18 @@ const check = (
   ...otherDiagnostics: string[]
 ) => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "spacing-"));
-  const fixture = path.join(directory.path, "fixture.test.mts");
+  const fixture = path.join(directory.path, "fixture.test.ts");
   const root = fileURLToPath(new URL("../", import.meta.url));
+  writeFileSync(
+    path.join(directory.path, "package.json"),
+    JSON.stringify({ private: true, type: "module" })
+  );
   writeFileSync(
     path.join(directory.path, "tsconfig.json"),
     JSON.stringify({
       extends: path.join(root, "tsconfig.json"),
       compilerOptions: { types: [path.join(root, "node_modules/@types/node")] },
-      include: ["*.mts"]
+      include: ["*.ts"]
     })
   );
   writeFileSync(fixture, source);
