@@ -2,6 +2,7 @@ packages:
   - .claude/skills/formal-verification
 
 catalog:
+  "@tlaplus-plugin/cli": 1.8.0-2026.12.16.3
   "@oxlint/plugins": ^1.97.0
   "@tsconfig/node-lts": ^24.0.1
   "@types/node": ^24.19.5
@@ -13,7 +14,6 @@ catalog:
   oxlint: ^1.97.0
   oxlint-tsgolint: ^7.0.2009
   pele: ^1.13.0
-  tla-chaos-loop: ^1.1.0
   typescript: ^7.0.2
   ultracite: ^8.3.2
   yaml: ^2.9.1

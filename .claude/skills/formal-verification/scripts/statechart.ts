@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import cli from "@tlaplus-plugin/cli/package.json" with { type: "json" };
 
 interface State {
   initial: boolean;
@@ -86,17 +87,19 @@ export const runStatechart = ({
       "Usage: pnpm check:formal-verification or pnpm generate:formal-verification from the repository root"
     );
   }
-  const require = createRequire(import.meta.url);
   const temporary = mkdtempSync(path.join(tmpdir(), "tlc-statechart-"));
   try {
     const result = spawnSync(
-      "java",
+      process.execPath,
       [
+        fileURLToPath(
+          new URL(
+            cli.bin.tlaplus,
+            import.meta.resolve("@tlaplus-plugin/cli/package.json")
+          )
+        ),
+        "tlc",
         "-Xmx512m",
-        "-XX:+UseParallelGC",
-        "-cp",
-        require.resolve("tla-chaos-loop/tools/tla2tools.jar"),
-        "tlc2.TLC",
         "-workers",
         "1",
         "-noGenerateSpecTE",
