@@ -15,11 +15,11 @@
     "check:statechart-svg": "node scripts/statechart-svg.ts --check"
   },
   "devDependencies": {
+    "@tlaplus-plugin/cli": "catalog:",
     "@tsconfig/node-lts": "catalog:",
     "@types/node": "catalog:",
     "npm-run-all2": "catalog:",
     "pele": "catalog:",
-    "tla-chaos-loop": "catalog:",
     "typescript": "catalog:",
     "yaml": "catalog:"
   }

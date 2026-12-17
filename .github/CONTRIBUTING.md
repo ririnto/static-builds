@@ -15,7 +15,8 @@ Preserve recorded output and verify example commands against their actual entry 
 
 ## Contributor validation
 
-Install the Go version in [go.mod](../go.mod), the Node.js and pnpm versions in [package.json](../package.json) and Java 25 or a compatible runtime for `pnpm check:formal-verification`.
+Install the Go version in [go.mod](../go.mod) and the Node.js and pnpm versions in [package.json](../package.json).
+The formal verification check uses the TLC native runtime installed by pnpm.
 Run these commands from the repository root.
 
 ```sh
