@@ -187,8 +187,8 @@ catalogs:
       specifier: ^1.97.0
       version: 1.97.0
     '@tlaplus-plugin/cli':
-      specifier: 1.8.0-2026.12.16.3
-      version: 1.8.0-2026.12.16.3
+      specifier: ^1.8.0-2026.12.16.4
+      version: 1.8.0-2026.12.16.4
     '@tsconfig/node-lts':
       specifier: ^24.0.1
       version: 24.0.1
@@ -277,7 +277,7 @@ importers:
     devDependencies:
       '@tlaplus-plugin/cli':
         specifier: 'catalog:'
-        version: 1.8.0-2026.12.16.3
+        version: 1.8.0-2026.12.16.4
       '@tsconfig/node-lts':
         specifier: 'catalog:'
         version: 24.0.1
@@ -621,10 +621,15 @@ packages:
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
 
-  '@tlaplus-plugin/cli@1.8.0-2026.12.16.3':
-    resolution: {integrity: sha512-UuE9chDSv2y30qbMPe5ALSI34Qv0sZpX/pFDdKXvVaf+SoyMUa1XWvrZ5fF9HZNUfiJ5V+AC0c+VVejY6mf8cg==}
+  '@tlaplus-plugin/cli@1.8.0-2026.12.16.4':
+    resolution: {integrity: sha512-i/ktdA79xLks5tcuXDBha2qRFZI2K0XwFVaDxnjSNsJMuRePYR36F2lfns8o+fbO/5JwGy7CkhYpzqtDuAHpTA==}
     engines: {node: '>=24'}
     hasBin: true
+    peerDependencies:
+      '@tlaplus-plugin/mcp': '>=1.8.0-0 <2'
+    peerDependenciesMeta:
+      '@tlaplus-plugin/mcp':
+        optional: true
 
   '@tlaplus-plugin/runtime.darwin-arm64@1.8.0':
     resolution: {integrity: sha512-BOXJ1TcmEGM04zqQQSoJmW3KdVoJy6wKJfleV49xPaF8xcjWhXFmmtQdNDGDB+a6GKjEwZ1V8AYBX17oLEV1bA==}
@@ -1616,7 +1621,7 @@ snapshots:
 
   '@sindresorhus/merge-streams@4.0.0': {}
 
-  '@tlaplus-plugin/cli@1.8.0-2026.12.16.3':
+  '@tlaplus-plugin/cli@1.8.0-2026.12.16.4':
     dependencies:
       '@tlaplus-plugin/runtime': 1.8.0
 

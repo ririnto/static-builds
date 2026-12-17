@@ -4,8 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import cli from "@tlaplus-plugin/cli/package.json" with { type: "json" };
-
 interface State {
   initial: boolean;
   values: Record<string, string>;
@@ -90,14 +88,8 @@ export const runStatechart = ({
   const temporary = mkdtempSync(path.join(tmpdir(), "tlc-statechart-"));
   try {
     const result = spawnSync(
-      process.execPath,
+      "tlaplus",
       [
-        fileURLToPath(
-          new URL(
-            cli.bin.tlaplus,
-            import.meta.resolve("@tlaplus-plugin/cli/package.json")
-          )
-        ),
         "tlc",
         "-Xmx512m",
         "-workers",
