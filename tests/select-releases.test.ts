@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-const commit = "a".repeat(40);
 const entries = {
   dnsmasq: { tag_prefix: "dnsmasq", version: "2.93" },
   nginx: { tag_prefix: "nginx", version: "1.30.7" },
@@ -48,13 +47,9 @@ const cli = (input: string, ...arguments_: string[]) => {
   );
   const releases = path.join(directory.path, "releases.jsonl");
   writeFileSync(releases, input);
-  return spawnSync(
-    process.execPath,
-    [script, commit, releases, ...arguments_],
-    {
-      encoding: "utf-8"
-    }
-  );
+  return spawnSync(process.execPath, [script, releases, ...arguments_], {
+    encoding: "utf-8"
+  });
 };
 
 const asset = (name: string, state = "uploaded", size = 200) => ({
@@ -70,7 +65,7 @@ const release = (
 
 const candidate = (target: keyof typeof entries) => {
   const { tag_prefix: prefix, version } = entries[target];
-  return { tag: `${prefix}-${version}-main-${commit}`, target, version };
+  return { tag: `${prefix}-${version}`, target, version };
 };
 
 const select = (releases: string[], ...arguments_: string[]) => {
@@ -103,6 +98,18 @@ await test("matches historical revisions and isolates overlapping nginx prefixes
     ]),
     { include: [candidate("nginx"), candidate("node-exporter")] }
   );
+});
+
+await test("canonical and former automatic tags represent the same upstream version", () => {
+  const canonical = "node-exporter-1.13.1";
+  const historical = `${canonical}-main-${"a".repeat(40)}`;
+  const complete = [canonical, historical].map((tag) => {
+    const archive = `node-exporter-${tag}.tgz`;
+    return release(tag, [asset(archive), asset(`${archive}.sha256`)]);
+  });
+  for (const existing of [[complete[0]], [complete[1]], complete]) {
+    assert.deepEqual(select(existing, "node-exporter"), { include: [] });
+  }
 });
 
 await test("only a published archive and checksum pair completes a current release", () => {

@@ -235,7 +235,7 @@ func (m *Metadata) Target(name string) (*Target, error) {
 	return nil, fmt.Errorf("unknown target '%s'", name)
 }
 
-// TargetFromTag resolves the longest prefix and validates its version and suffix.
+// TargetFromTag resolves the longest prefix and validates its version and optional revision.
 func (m *Metadata) TargetFromTag(tag string) (*Target, error) {
 	var best *Target
 	ambiguous := false
@@ -259,8 +259,10 @@ func (m *Metadata) TargetFromTag(tag string) (*Target, error) {
 	if err != nil {
 		return nil, err
 	}
-	if suffix, found := strings.CutPrefix(tag, best.TagPrefix+"-"+officialVersion+"-"); !found || suffix == "" {
-		return nil, fmt.Errorf("invalid release tag '%s': expected '%s-%s-<suffix>' with a non-empty suffix", tag, best.TagPrefix, officialVersion)
+	canonical := best.TagPrefix + "-" + officialVersion
+	suffix, found := strings.CutPrefix(tag, canonical+"-")
+	if tag != canonical && (!found || suffix == "") {
+		return nil, fmt.Errorf("invalid release tag '%s': expected '%s' or '%s-<suffix>'", tag, canonical, canonical)
 	}
 	return best, nil
 }
