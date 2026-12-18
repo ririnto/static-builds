@@ -10,9 +10,11 @@ interface Candidate {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const [commit, selected, ...extra] = process.argv.slice(2);
-if (!/^[0-9a-f]{40}$/u.test(commit ?? "") || extra.length > 0) {
-  throw new Error("Usage: select-releases.ts <commit-sha> [target]");
+const [commit, releaseList, selected, ...extra] = process.argv.slice(2);
+if (!/^[0-9a-f]{40}$/u.test(commit ?? "") || !releaseList || extra.length > 0) {
+  throw new Error(
+    "Usage: select-releases.ts <commit-sha> <releases.jsonl> [target]"
+  );
 }
 
 const manifest: unknown = JSON.parse(
@@ -64,7 +66,9 @@ if (requested.length === 0) {
 }
 
 const uploaded = new Set<string>();
-for (const line of readFileSync(0, "utf-8").split("\n").filter(Boolean)) {
+for (const line of readFileSync(releaseList, "utf-8")
+  .split("\n")
+  .filter(Boolean)) {
   const release: unknown = JSON.parse(line);
   if (
     !isRecord(release) ||
