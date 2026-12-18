@@ -43,7 +43,7 @@ jobs:
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     concurrency:
       group: release:${{ matrix.target }}:${{ matrix.version }}
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write

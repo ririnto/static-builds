@@ -43,7 +43,7 @@ jobs:
     needs: resolve-target
     concurrency:
       group: release:${{ needs.resolve-target.outputs.target }}:${{ needs.resolve-target.outputs.version }}
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       packages: write

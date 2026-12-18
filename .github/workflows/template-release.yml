@@ -23,7 +23,41 @@ on:
         type: boolean
 
 jobs:
+  select:
+    if: ${{ inputs.automatic }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      needed: ${{ steps.select.outputs.needed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Check whether the target still needs a release
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |-
+          matrix=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' |
+            node .github/scripts/select-releases.ts "$GITHUB_SHA" "$TARGET_INPUT")
+          needed=$(echo "$matrix" | jq -r '.include | length == 1')
+          echo "needed=$needed" >>"$GITHUB_OUTPUT"
+          echo "Still needs a release for $TARGET_INPUT: $needed"
+
   release:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.automatic || needs.select.outputs.needed == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

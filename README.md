@@ -680,7 +680,7 @@ Drafts, bare tags and incomplete package uploads remain eligible.
 If GitHub cannot supply the release list, the workflow fails before publication.
 
 The automatic tag uses the manifest prefix and version followed by `main-<commit>`.
-The publisher rechecks assets after the release job acquires its target and version concurrency group.
+The workflow queues jobs by target and version, then checks again before building and before publishing.
 Rerun a failed run to retry the same tag.
 If the binary package succeeded and the image failed, rerun the failed image job in that run.
 
