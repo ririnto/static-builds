@@ -2,30 +2,6 @@ name: Build Validation
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/validate-builds.yml"
-      - ".github/actions/download-sources/**"
-      - ".github/actions/setup-buildkit/**"
-      - "compose.yaml"
-      - ".goreleaser.yaml"
-      - ".dockerignore"
-      - "Taskfile.yaml"
-      - "metadata.json"
-      - "go.mod"
-      - "go.sum"
-      - "cmd/**"
-      - "internal/**"
-      - "apache-exporter/**"
-      - "apache-httpd/**"
-      - "coredns/**"
-      - "dnsmasq/**"
-      - "haproxy/**"
-      - "monit/**"
-      - "nginx/**"
-      - "nginx-upstream-healthcheck/**"
-      - "node-exporter/**"
-      - "vector/**"
-      - "!**/*.md"
 
 permissions:
   contents: read
@@ -40,35 +16,38 @@ concurrency:
 
 jobs:
   matrix:
-    name: Select metadata targets
+    name: Select affected musl builds
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      targets: ${{ steps.matrix.outputs.targets }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          fetch-depth: 2
           persist-credentials: false
 
-      - id: matrix
-        run: echo "targets=$(jq -c 'keys' metadata.json)" >>"$GITHUB_OUTPUT"
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Select target and architecture pairs
+        id: matrix
+        run: |-
+          matrix=$(node .github/scripts/select-validation-builds.ts musl "$GITHUB_EVENT_NAME")
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.target }} (${{ matrix.arch }})
     needs: matrix
+    if: ${{ fromJSON(needs.matrix.outputs.matrix).include[0] != null }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       max-parallel: 4
-      matrix:
-        target: ${{ fromJSON(needs.matrix.outputs.targets) }}
-        arch:
-          - amd64
-          - arm64
-        exclude:
-          - target: vector
-            arch: arm64
+      matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     env:
       TAG: pr-${{ github.event.pull_request.number }}-${{ matrix.arch }}
       GORELEASER_CURRENT_TAG: pr-${{ github.event.pull_request.number }}-${{ matrix.arch }}

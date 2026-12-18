@@ -8,7 +8,8 @@ This target builds a static PIE `haproxy` binary for musl-based deployments.
 
 The [Dockerfile](musl.Dockerfile) selects the TLS, QUIC, PCRE2 JIT, Lua, Prometheus, OpenTelemetry, and Linux runtime features.
 The Linux profile includes epoll, transparent proxying, splice, shared memory, TCP Fast Open, and CPU affinity.
-It builds a single-thread profile with pthread emulation.
+The musl profile uses a single thread with pthread emulation.
+The [glibc profile](glibc.Dockerfile) enables threading and checks that the binary reports `+THREAD` in its feature list.
 
 ### Runtime/Packaging Profile
 
