@@ -743,9 +743,16 @@ Before retrying, check the existing release because [GoReleaser](.goreleaser.yam
 
 ## CI Behavior
 
-Build-relevant pull requests run [nonpublishing snapshots](.github/workflows/validate-builds.yml) on native amd64 and arm64 runners.
+For pull requests, [musl](.github/workflows/validate-builds.yml) and [glibc](.github/workflows/validate-glibc.yml) validation compare the tested merge commit with its base parent and build affected targets on native amd64 and arm64 runners.
+An individual Dockerfile selects its libc variant.
+Changes to other target inputs or to its manifest entry select both.
+Shared build inputs select all current targets that use them.
+An empty selection skips the build jobs.
+Run glibc validation manually to build all targets on the selected ref.
 Vector runs on amd64 only.
-Each job uses a separate checkout and target/architecture cache and uploads a package for that architecture without release credentials.
+Each job uses a separate checkout and a target and architecture cache.
+Musl jobs upload snapshot packages.
+Glibc jobs upload OCI images.
 
 On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds the selected target with its own cache, scans the exported tree with Trivy and uploads the tree, archive and checksum.
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.

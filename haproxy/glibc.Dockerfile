@@ -184,7 +184,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     USE_PCRE2=1 \
     USE_PCRE2_JIT=1 \
     USE_POLL=1 \
-    USE_THREAD=0 \
+    USE_THREAD=1 \
     USE_TPROXY=1 \
     USE_LINUX_TPROXY=1 \
     USE_LINUX_SPLICE=1 \
@@ -257,7 +257,9 @@ RUN file -b "${TARGET_PREFIX}/sbin/haproxy" | grep '^ELF '
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/sbin/haproxy" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
 RUN readelf -l "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep '(NEEDED)' )
-RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv
+RUN features=$(timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv) && \
+    printf '%s\n' "$features" && \
+    printf '%s\n' "$features" | grep -Eq '^Feature list :.*[[:space:]]\+THREAD([[:space:]]|$)'
 
 FROM scratch
 
