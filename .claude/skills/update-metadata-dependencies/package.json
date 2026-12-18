@@ -1,0 +1,10 @@
+{
+  "name": "@static-builds/update-metadata-dependencies",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "update": "node scripts/update.ts",
+    "check:test": "node --test scripts/update.test.ts",
+    "check:typecheck": "tsc --project tsconfig.json"
+  }
+}

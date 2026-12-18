@@ -39,6 +39,49 @@ Keep Go modules, pnpm dependencies, runner tools, and release policy out of this
 Use [HAProxy's branch table](https://www.haproxy.org/), [Abseil's release policy](https://abseil.io/about/releases), and the [Go support policy](https://go.dev/doc/devel/release#policy) when applicable.
 For other projects, follow the upstream owner from the existing source URL and verify the matching release notes or versioned source index.
 
+## Run a reviewed plan
+
+The TypeScript CLI previews one dependency at a time.
+Install the repository's pinned dependencies at its root before using either agent path.
+
+```sh
+pnpm --dir .claude/skills/update-metadata-dependencies run update --plan /tmp/reviewed-update.json
+pnpm --dir .agents/skills/update-metadata-dependencies run update --plan /tmp/reviewed-update.json
+pnpm --dir .claude/skills/update-metadata-dependencies run update --plan /tmp/reviewed-update.json --write
+```
+
+By default the CLI reads the repository's `metadata.json` through its own skill location.
+Use `--metadata` with an explicit fixture path for a dry exercise.
+Use an absolute path for the plan when launching with `pnpm --dir`.
+
+Write the plan after verifying upstream facts.
+This example uses hypothetical version and evidence URLs and is not a proposed update.
+
+```json
+{
+  "kind": "source",
+  "key": "HAPROXY_VERSION",
+  "old": "3.4.8",
+  "next": "3.4.9",
+  "lane": "3.4",
+  "channel": "lts",
+  "targets": ["haproxy"],
+  "evidence": {
+    "support": "https://project.example/support",
+    "release": "https://project.example/releases/3.4.9",
+    "artifacts": ["https://www.haproxy.org/download/3.4/src/haproxy-3.4.9.tar.gz"]
+  }
+}
+```
+
+- For a source plan, use the exact rendered URLs for every affected download in `artifacts`.
+- For an image plan, use the official registry links for the reviewed fixed tag and platform variants in `artifacts`.
+- The tool checks input uniqueness, exact current pins, numeric order, lane and image identity, source URLs, and coupled entries.
+- Use the first two numeric components for three-component or longer versions and the first component for two-component versions.
+- Do not use the two-component case unless upstream evidence explicitly establishes its major lane.
+- The tool does not fetch evidence or infer support, latest release, archive availability, or registry platform coverage.
+- Leave a pin unchanged if evidence or the version format cannot support a reviewed plan.
+
 ## Check the update
 
 From the repository root, run the manifest queries on the baseline and candidate for each affected target.
