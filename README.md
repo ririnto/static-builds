@@ -671,8 +671,22 @@ If you also need a GHCR image, keep the full tag within 128 ASCII characters.
 Start with a letter, digit or underscore and use only letters, digits, underscores, periods or dashes.
 A valid binary release tag outside those limits skips image publication.
 
-### Creating a Release
+### Automatic GitHub Releases
 
+[Release From Main](.github/workflows/release-from-main.yml) checks the merged manifest on each push to `main`.
+It selects targets that still need a published binary package for their upstream version and builds them in parallel.
+Published archives under older packaging revisions count for the same upstream version.
+Drafts, bare tags and incomplete package uploads remain eligible.
+If GitHub cannot supply the release list, the workflow fails before publication.
+
+The automatic tag uses the manifest prefix and version followed by `main-<commit>`.
+The workflow queues jobs by target and version, then checks again before building and before publishing.
+Rerun a failed run to retry the same tag.
+If the binary package succeeded and the image failed, rerun the failed image job in that run.
+
+### Creating a Release from a Tag
+
+Push a tag when you need a separate packaging revision on GitHub or a release on GitLab.
 Select the destination host and check publication permissions before tagging.
 For a [GitLab release](#gitlab-ci), confirm a compatible runner is available.
 

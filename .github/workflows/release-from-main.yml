@@ -1,0 +1,55 @@
+name: Release From Main
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Checkout merged source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Select targets without published packages
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          matrix=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' |
+            node .github/scripts/select-releases.ts "$GITHUB_SHA")
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+          echo "Release matrix: $matrix"
+
+  release:
+    needs: select
+    if: ${{ fromJSON(needs.select.outputs.matrix).include[0] != null }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    concurrency:
+      group: release:${{ matrix.target }}:${{ matrix.version }}
+      queue: max
+    permissions:
+      contents: write
+      packages: write
+      security-events: write
+    uses: ./.github/workflows/template-release.yml
+    with:
+      automatic: true
+      target: ${{ matrix.target }}
+      tag: ${{ matrix.tag }}

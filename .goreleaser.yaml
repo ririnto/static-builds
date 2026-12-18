@@ -27,6 +27,7 @@ changelog:
   disable: true
 
 release:
+  target_commitish: "{{ .FullCommit }}"
   name_template: "{{ .Env.TAG }}"
   draft: false
   prerelease: "false"

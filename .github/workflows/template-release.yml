@@ -3,6 +3,11 @@ name: Template Release
 on:
   workflow_call:
     inputs:
+      automatic:
+        description: Publish only if the upstream version still needs a release
+        required: false
+        default: false
+        type: boolean
       target:
         description: Build target directory name
         required: true
@@ -18,7 +23,41 @@ on:
         type: boolean
 
 jobs:
+  select:
+    if: ${{ inputs.automatic }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      needed: ${{ steps.select.outputs.needed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Check whether the target still needs a release
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |-
+          matrix=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' |
+            node .github/scripts/select-releases.ts "$GITHUB_SHA" "$TARGET_INPUT")
+          needed=$(echo "$matrix" | jq -r '.include | length == 1')
+          echo "needed=$needed" >>"$GITHUB_OUTPUT"
+          echo "Still needs a release for $TARGET_INPUT: $needed"
+
   release:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.automatic || needs.select.outputs.needed == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -125,7 +164,7 @@ jobs:
         if: ${{ steps.image.outputs.reference != '' }}
         uses: actions/upload-artifact@v7
         with:
-          name: release-image
+          name: ${{ inputs.target }}-release-image
           path: ${{ runner.temp }}/image.tgz
           compression-level: 0
           if-no-files-found: error
@@ -136,23 +175,49 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.upload.outcome == 'success' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Set up Node
+        if: ${{ inputs.automatic }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Recheck published packages
+        if: ${{ inputs.automatic }}
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |-
+          matrix=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' |
+            node .github/scripts/select-releases.ts "$GITHUB_SHA" "$TARGET_INPUT")
+          needed=$(echo "$matrix" | jq -r '.include | length == 1')
+          echo "needed=$needed" >>"$GITHUB_OUTPUT"
+          echo "Still needs a release for $TARGET_INPUT: $needed"
+
       - name: Set up Go
+        if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
       - name: Download release package
+        if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
         uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.target }}-release-package
           path: ${{ runner.temp }}/${{ inputs.target }}
 
       - name: Publish assets to release
+        if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
+        id: upload
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
@@ -162,8 +227,8 @@ jobs:
         run: go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
 
   publish-image:
-    needs: release
-    if: ${{ needs.release.outputs.image != '' }}
+    needs: [release, publish]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.image != '' && (!inputs.automatic || needs.publish.outputs.published == 'true') }}
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -171,7 +236,7 @@ jobs:
       - name: Download container image
         uses: actions/download-artifact@v8
         with:
-          name: release-image
+          name: ${{ inputs.target }}-release-image
           path: ${{ runner.temp }}
 
       - name: Publish container image
