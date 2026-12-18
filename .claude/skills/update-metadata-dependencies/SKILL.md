@@ -1,0 +1,113 @@
+---
+name: update-metadata-dependencies
+description: Update Static Builds source versions and image tags in metadata.json to the newest verified releases within their existing supported upstream lanes.
+---
+
+# Update metadata dependencies
+
+Read `AGENTS.md`, `.github/CONTRIBUTING.md`, the dependency update section in `README.md`, and the affected targets' READMEs.
+Use GitHub `main` as the baseline.
+Keep Go modules, pnpm dependencies, runner tools, and release policy out of this metadata update.
+
+## Identify the lane
+
+- Inspect each relevant `env` entry, `version_env_var`, and `downloads` template in `metadata.json` before looking for candidates.
+- Trace each version and image through its Dockerfiles and search for other targets that intentionally share the same source pin.
+- Use upstream support policy and the current pin to identify the existing lane, including channel, version series, distribution, variant, and architecture as applicable.
+- Prefer an established LTS lane when upstream offers one, or the established stable lane otherwise.
+- Compare versions using upstream ordering rather than lexical ordering or a generic latest-release endpoint.
+- Keep the current pin and report the blocker if the lane is unsupported, the evidence is ambiguous, or no newer in-lane release can be verified.
+
+## Verify and edit
+
+- Use the upstream support page or release notes to verify the lane and the selected version.
+- Verify that the exact resolved source URL exists in the upstream archive, official release assets, or canonical repository tags.
+- For images, use the official registry and confirm the exact tag and variants for the platforms the affected target builds.
+- Preserve the existing image distribution, suite, and variant, including version-selection policies such as `golang:1-alpine` and `golang:1-trixie`.
+- Update shared pins wherever the targets intentionally track the same version, such as nginx and nginx-upstream-healthcheck.
+- Keep target names, archive names, release files, ABI settings, and tag prefixes unchanged unless an approved update actually requires a change.
+- Prefer upstream release tags and retain maintained upstream branches where there is no suitable release tag.
+- Do not substitute a commit hash, an image digest, a mirror guess, or a prerelease for an unverified release.
+
+| Situation | Decision |
+| --- | --- |
+| HAProxy has a newer supported `3.4.x` patch and a newer `3.5.x` release. | Use the verified `3.4.x` patch and leave `HAPROXY_VERSION_SERIES` unchanged. |
+| The [nginx download index](https://nginx.org/en/download.html) lists a newer mainline release than the pinned Stable series. | Check both nginx targets against the existing Stable series rather than adopting mainline. |
+| The [Alpine support table](https://alpinelinux.org/releases/) lists a newer minor series. | Verify the newest patch in the pinned supported minor series without substituting the newer minor. |
+| Upstream release notes list a candidate but the exact rendered source archive is unavailable. | Keep the pin and report the missing asset instead of guessing a URL or changing lanes. |
+
+Use [HAProxy's branch table](https://www.haproxy.org/), [Abseil's release policy](https://abseil.io/about/releases), and the [Go support policy](https://go.dev/doc/devel/release#policy) when applicable.
+For other projects, follow the upstream owner from the existing source URL and verify the matching release notes or versioned source index.
+
+## Run a reviewed plan
+
+The TypeScript CLI previews one dependency at a time.
+Install the repository's pinned dependencies at its root before using either agent path.
+
+```sh
+pnpm --dir .claude/skills/update-metadata-dependencies run update --plan /tmp/reviewed-update.json
+pnpm --dir .agents/skills/update-metadata-dependencies run update --plan /tmp/reviewed-update.json
+pnpm --dir .claude/skills/update-metadata-dependencies run update --plan /tmp/reviewed-update.json --write
+```
+
+By default the CLI reads the repository's `metadata.json` through its own skill location.
+Use `--metadata` with an explicit fixture path for a dry exercise.
+Use an absolute path for the plan when launching with `pnpm --dir`.
+
+Write the plan after verifying upstream facts.
+This example uses hypothetical version and evidence URLs and is not a proposed update.
+
+```json
+{
+  "kind": "source",
+  "key": "HAPROXY_VERSION",
+  "old": "3.4.8",
+  "next": "3.4.9",
+  "lane": "3.4",
+  "channel": "lts",
+  "targets": ["haproxy"],
+  "evidence": {
+    "support": "https://project.example/support",
+    "release": "https://project.example/releases/3.4.9",
+    "artifacts": ["https://www.haproxy.org/download/3.4/src/haproxy-3.4.9.tar.gz"]
+  }
+}
+```
+
+- For a source plan, use the exact rendered URLs for every affected download in `artifacts`.
+- For an image plan, use the official registry links for the reviewed fixed tag and platform variants in `artifacts`.
+- The tool checks input uniqueness, exact current pins, numeric order, lane and image identity, source URLs, and coupled entries.
+- Use the first two numeric components for three-component or longer versions and the first component for two-component versions.
+- Do not use the two-component case unless upstream evidence explicitly establishes its major lane.
+- The tool does not fetch evidence or infer support, latest release, archive availability, or registry platform coverage.
+- Leave a pin unchanged if evidence or the version format cannot support a reviewed plan.
+
+## Check the update
+
+From the repository root, run the manifest queries on the baseline and candidate for each affected target.
+The following commands use HAProxy as an example.
+
+```sh
+go tool task manifest -- get-env haproxy
+go tool task manifest -- get-official-version haproxy
+go tool task manifest -- get-downloads haproxy
+go tool task manifest -- get-release-files haproxy
+```
+
+Compare the rendered results to verify that only the expected version substitutions changed.
+Keep the download URL and filename templates, release files, and unrelated inputs intact unless the verified upstream asset layout requires a template change.
+Fetch source archives with `go tool task download -- haproxy`, substituting each affected target.
+On configured Linux, run a nonpublishing snapshot as shown below, or use the Compose route in the repository README on macOS and Windows.
+
+```sh
+TAG=haproxy-local go tool task snapshot -- haproxy
+go tool task manifest -- verify-release haproxy dist/packages/haproxy-haproxy-local.tgz
+```
+
+Check the exported binaries, archive members, and checksum against the target contract.
+Use a separate checkout or preserve each snapshot before building the next target because packaging clears `dist/packages`.
+Run `pnpm install --frozen-lockfile` and `pnpm check` and keep the installed pre-commit and pre-push hooks enabled.
+
+Record each dependency's old and new values, lane, upstream support and release evidence, affected targets, and validation results.
+Distinguish commands that passed, failed, and could not run.
+Do not create tags, publish releases, or dispatch hosted workflows as part of dependency verification.
