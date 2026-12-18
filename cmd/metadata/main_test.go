@@ -67,7 +67,7 @@ func TestManifestQueries(t *testing.T) {
 	})
 	t.Run("offline release verification", func(t *testing.T) {
 		t.Parallel()
-		const releaseMetadata = `{"nginx":{"release_files":["bin/tool","LICENSE"]},"nginx-healthcheck":{"release_files":["bin/tool","LICENSE"]}}`
+		const releaseMetadata = `{"nginx":{"version_env_var":"VERSION","env":{"VERSION":"1.30.7"},"release_files":["bin/tool","LICENSE"]},"nginx-healthcheck":{"version_env_var":"VERSION","env":{"VERSION":"1.30.7"},"release_files":["bin/tool","LICENSE"]}}`
 		const filename = "nginx-local.tgz"
 		const healthcheck = "nginx-healthcheck-local.tgz"
 		valid := releaseArchive(t, "bin/tool", "LICENSE")
@@ -78,6 +78,9 @@ func TestManifestQueries(t *testing.T) {
 			args                                                  []string
 		}{
 			{name: "valid archive", target: "nginx", filename: filename, payload: valid},
+			{name: "version archive", target: "nginx", filename: "1.30.7.tgz", payload: valid},
+			{name: "shared version archive", target: "nginx-healthcheck", filename: "1.30.7.tgz", payload: valid},
+			{name: "wrong version", target: "nginx", filename: "1.30.8.tgz", payload: valid, wantError: "expected archive"},
 			{name: "longest target", target: "nginx-healthcheck", filename: healthcheck, payload: valid},
 			{name: "missing archive", target: "nginx", filename: filename, wantError: filename},
 			{name: "missing sidecar", target: "nginx", filename: filename, payload: valid, omitChecksum: true, wantError: ".sha256"},
