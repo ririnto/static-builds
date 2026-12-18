@@ -1,0 +1,37 @@
+name: Alias Node Exporter 1.13.1 Image
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  alias:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - name: Publish the canonical image tag
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/ririnto/static-builds/node-exporter
+          SOURCE: node-exporter-1.13.1-main-1eed36e918052ff0969f285d2028134b55ca2f5a
+          TAG: node-exporter-1.13.1
+          DIGEST: sha256:bbf93b110298dc518500a60a6ff491441bceef45c5f314d8e30673d5c2707001
+        run: |-
+          old=$(docker buildx imagetools inspect "$IMAGE:$SOURCE")
+          test "$(echo "$old" | awk '/^Digest:/ { print $2; exit }')" = "$DIGEST"
+          if current=$(docker buildx imagetools inspect "$IMAGE:$TAG" 2>&1); then
+            test "$(echo "$current" | awk '/^Digest:/ { print $2; exit }')" = "$DIGEST"
+          else
+            echo "$current"
+            echo "$current" | grep -Eqi 'not found|manifest unknown'
+            echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$TAG" "$IMAGE@$DIGEST"
+          fi
+          result=$(docker buildx imagetools inspect "$IMAGE:$TAG")
+          echo "$result"
+          test "$(echo "$result" | awk '/^Digest:/ { print $2; exit }')" = "$DIGEST"

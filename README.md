@@ -652,7 +652,8 @@ Run `pnpm render:statecharts` to refresh the SVG after a Mermaid change.
 
 ### Release Tag Format
 
-Use `<prefix>-<version>-<suffix>`.
+GitHub uses `<prefix>-<version>` for automatic releases.
+Use `<prefix>-<version>-<suffix>` when tagging an explicit packaging revision.
 Read the prefix and version from the target's manifest entry before tagging.
 
 ```sh
@@ -662,7 +663,7 @@ go tool task manifest -- get-target-from-tag nginx-1.30.7-0.2.7-1
 ```
 
 The last command validates the proposed tag without creating it.
-Use the exact version named by `version_env_var` and a nonempty suffix.
+Use the exact version named by `version_env_var` and a nonempty suffix for a packaging revision.
 The suffix can contain dots and dashes.
 For example, `coredns-1.15.0-1` uses suffix `1` and `nginx-1.30.7-0.2.7-1` uses `0.2.7-1`.
 The longest matching prefix wins, so `nginx-upstream-healthcheck-1.30.7-0.2.7-1` selects the healthcheck target.
@@ -679,7 +680,8 @@ Published archives under older packaging revisions count for the same upstream v
 Drafts, bare tags and incomplete package uploads remain eligible.
 If GitHub cannot supply the release list, the workflow fails before publication.
 
-The automatic tag uses the manifest prefix and version followed by `main-<commit>`.
+The automatic tag points to the exact commit used for the build.
+An existing tag that points elsewhere blocks automatic publication for that version.
 The workflow queues jobs by target and version, then checks again before building and before publishing.
 Rerun a failed run to retry the same tag.
 If the binary package succeeded and the image failed, rerun the failed image job in that run.

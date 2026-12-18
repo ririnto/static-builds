@@ -10,11 +10,9 @@ interface Candidate {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const [commit, releaseList, selected, ...extra] = process.argv.slice(2);
-if (!/^[0-9a-f]{40}$/u.test(commit ?? "") || !releaseList || extra.length > 0) {
-  throw new Error(
-    "Usage: select-releases.ts <commit-sha> <releases.jsonl> [target]"
-  );
+const [releaseList, selected, ...extra] = process.argv.slice(2);
+if (!releaseList || extra.length > 0) {
+  throw new Error("Usage: select-releases.ts <releases.jsonl> [target]");
 }
 
 const manifest: unknown = JSON.parse(
@@ -41,7 +39,7 @@ const candidates = Object.entries(manifest).map(
     }
     return {
       prefix: value.tag_prefix,
-      tag: `${value.tag_prefix}-${version}-main-${commit}`,
+      tag: `${value.tag_prefix}-${version}`,
       target,
       version
     };
