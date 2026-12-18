@@ -1,0 +1,46 @@
+name: Select Releases
+description: Find manifest versions that still need published GitHub release packages
+
+inputs:
+  target:
+    description: Limit selection to this manifest target
+    required: false
+
+outputs:
+  matrix:
+    description: Matrix of targets that still need releases
+    value: ${{ steps.select.outputs.matrix }}
+  needed:
+    description: Whether the selection contains any targets
+    value: ${{ steps.select.outputs.needed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: package.json
+
+    - name: Fetch release metadata
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |-
+        gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' >"$RUNNER_TEMP/releases.jsonl"
+
+    - name: Select versions missing published packages
+      id: select
+      shell: bash
+      env:
+        TARGET_INPUT: ${{ inputs.target }}
+      run: |-
+        set -- "$GITHUB_SHA" "$RUNNER_TEMP/releases.jsonl"
+        if [ -n "$TARGET_INPUT" ]; then
+          set -- "$@" "$TARGET_INPUT"
+        fi
+        matrix=$(node .github/scripts/select-releases.ts "$@")
+        needed=$(echo "$matrix" | jq -r '.include | length > 0')
+        echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+        echo "needed=$needed" >>"$GITHUB_OUTPUT"
+        echo "Release matrix: $matrix"

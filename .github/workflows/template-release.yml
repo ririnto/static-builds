@@ -37,23 +37,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-
       - name: Check whether the target still needs a release
         id: select
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET_INPUT: ${{ inputs.target }}
-        run: |-
-          matrix=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' |
-            node .github/scripts/select-releases.ts "$GITHUB_SHA" "$TARGET_INPUT")
-          needed=$(echo "$matrix" | jq -r '.include | length == 1')
-          echo "needed=$needed" >>"$GITHUB_OUTPUT"
-          echo "Still needs a release for $TARGET_INPUT: $needed"
+        uses: ./.github/actions/select-releases
+        with:
+          target: ${{ inputs.target }}
 
   release:
     needs: select
@@ -181,25 +169,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Node
-        if: ${{ inputs.automatic }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-
       - name: Recheck published packages
         if: ${{ inputs.automatic }}
         id: select
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET_INPUT: ${{ inputs.target }}
-        run: |-
-          matrix=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' |
-            node .github/scripts/select-releases.ts "$GITHUB_SHA" "$TARGET_INPUT")
-          needed=$(echo "$matrix" | jq -r '.include | length == 1')
-          echo "needed=$needed" >>"$GITHUB_OUTPUT"
-          echo "Still needs a release for $TARGET_INPUT: $needed"
+        uses: ./.github/actions/select-releases
+        with:
+          target: ${{ inputs.target }}
 
       - name: Set up Go
         if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}

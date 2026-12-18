@@ -46,10 +46,15 @@ const cli = (input: string, ...arguments_: string[]) => {
       )
     )
   );
-  return spawnSync(process.execPath, [script, commit, ...arguments_], {
-    encoding: "utf-8",
-    input
-  });
+  const releases = path.join(directory.path, "releases.jsonl");
+  writeFileSync(releases, input);
+  return spawnSync(
+    process.execPath,
+    [script, commit, releases, ...arguments_],
+    {
+      encoding: "utf-8"
+    }
+  );
 };
 
 const asset = (name: string, state = "uploaded", size = 200) => ({
