@@ -70,7 +70,8 @@
 - Merge changes into GitHub `main` through pull requests and do not merge GitLab merge requests into GitLab `main`.
 - Update GitLab `main` directly only to mirror GitHub `main`, as a narrow exception to normal delivery through pull requests in the [contribution guide](.github/CONTRIBUTING.md).
 - Fetch both remotes, record both `main` commit IDs, and compare the histories and trees before updating the mirror.
-- Stop before updating if the change would discard work unique to GitLab.
+- Preserve a recoverable copy of GitLab-only commits before replacing a divergent tip.
+- Stop before replacing a divergent GitLab tip unless the owner explicitly authorizes the replacement.
 - Preview the exact mirror push with `--dry-run` and keep the required Git hooks and branch protections in effect.
 - For an owner-approved non-fast-forward mirror correction, use `--force-with-lease=refs/heads/main:<observed-old-tip>` only if GitLab allows it.
 - Read both remote `main` commit IDs after the push and confirm that they match.
