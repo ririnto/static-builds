@@ -51,7 +51,8 @@ go tool task manifest -- get-downloads haproxy
 go tool task manifest -- get-release-files haproxy
 ```
 
-Compare the results to confirm the intended values changed and download names, release files, and unrelated inputs did not.
+Compare the rendered results to verify that only the expected version substitutions changed.
+Keep the download URL and filename templates, release files, and unrelated inputs intact unless the verified upstream asset layout requires a template change.
 Fetch source archives with `go tool task download -- haproxy`, substituting each affected target.
 On configured Linux, run a nonpublishing snapshot as shown below, or use the Compose route in the repository README on macOS and Windows.
 
