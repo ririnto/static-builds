@@ -20,8 +20,9 @@ archives:
 
 checksum:
   split: true
-  extra_files:
+  extra_files: &release_archive
     - glob: '{{ if isEnvSet "RELEASE_ARCHIVE" }}{{ .Env.RELEASE_ARCHIVE }}{{ end }}'
+      name_template: '{{ if isEnvSet "RELEASE_VERSION" }}{{ .Env.RELEASE_VERSION }}.tgz{{ end }}'
 
 changelog:
   disable: true
@@ -31,8 +32,7 @@ release:
   name_template: "{{ .Env.TAG }}"
   draft: false
   prerelease: "false"
-  extra_files:
-    - glob: '{{ if isEnvSet "RELEASE_ARCHIVE" }}{{ .Env.RELEASE_ARCHIVE }}{{ end }}'
+  extra_files: *release_archive
   replace_existing_artifacts: true
 
 gitlab_urls:

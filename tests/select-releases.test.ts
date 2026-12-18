@@ -135,6 +135,33 @@ await test("only a published archive and checksum pair completes a current relea
   });
 });
 
+await test("version-only assets require a matching checksum and belong to their release target", () => {
+  const tag = "nginx-1.30.7-1";
+  const archive = "1.30.7.tgz";
+  const historical = `nginx-${tag}.tgz`;
+  for (const assets of [
+    [asset(archive)],
+    [asset(`${archive}.sha256`)],
+    [asset(archive), asset(`${historical}.sha256`)],
+    [asset(historical), asset(`${archive}.sha256`)],
+    [asset(archive, "starter"), asset(`${archive}.sha256`)]
+  ]) {
+    assert.deepEqual(select([release(tag, assets)], "nginx"), {
+      include: [candidate("nginx")]
+    });
+  }
+  assert.deepEqual(
+    select([release(tag, [asset(archive), asset(`${archive}.sha256`)])]),
+    {
+      include: [
+        candidate("dnsmasq"),
+        candidate("nginx-upstream-healthcheck"),
+        candidate("node-exporter")
+      ]
+    }
+  );
+});
+
 await test("fails without publishing a partial release matrix when the lookup response is invalid", () => {
   for (const payload of [
     "indeterminate",

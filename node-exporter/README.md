@@ -6,7 +6,8 @@ The [Dockerfile](musl.Dockerfile) uses the same Go package, disables CGO, and se
 See the upstream [Promu configuration](https://github.com/prometheus/node_exporter/blob/master/.promu.yml) for the binary name, linker flags, and platform scope.
 
 The release archive contains `bin/node_exporter`, `LICENSE`, and `NOTICE`.
-Release tags use `node-exporter-<version>-<suffix>`.
+GitHub uses `node-exporter-<version>` for automatic releases and appends a suffix for an explicit packaging revision.
+New GitHub release assets use the [upstream version as the filename stem](../README.md#how-it-works).
 The binary serves Prometheus metrics at `/metrics` on HTTP port `9100` by default.
 See the upstream [collector documentation](https://github.com/prometheus/node_exporter#collectors) for platform-specific metric availability.
 

@@ -17,7 +17,7 @@ func run(args []string) error {
 	var cli struct {
 		Command  string  `arg:"" enum:"get-env,get-official-version,get-tag-prefix,get-target-from-tag,get-release-files,get-downloads,verify-release" help:"Metadata query to execute."`
 		Argument string  `arg:"" help:"Target name, or release tag for get-target-from-tag."`
-		Archive  *string `arg:"" optional:"" help:"Local <target>-<tag>.tgz for verify-release only."`
+		Archive  *string `arg:"" optional:"" help:"Local release archive for verify-release only."`
 	}
 	parser, err := kong.New(&cli, kong.Name("metadata"))
 	if err != nil {
@@ -53,8 +53,14 @@ func run(args []string) error {
 		archive := *cli.Archive
 		name, ok := strings.CutSuffix(filepath.Base(archive), ".tgz")
 		tag, matches := strings.CutPrefix(name, target.Name+"-")
-		if !ok || !matches || tag == "" {
-			return fmt.Errorf("expected archive %s-<tag>.tgz, got %q", target.Name, archive)
+		if !ok {
+			return fmt.Errorf("expected archive %s-<tag>.tgz or <version>.tgz, got %q", target.Name, archive)
+		}
+		if !matches || tag == "" {
+			version, err := target.OfficialVersion()
+			if err != nil || name != version {
+				return fmt.Errorf("expected archive %s-<tag>.tgz or <version>.tgz, got %q", target.Name, archive)
+			}
 		}
 		for i := range data.Targets {
 			other := &data.Targets[i]

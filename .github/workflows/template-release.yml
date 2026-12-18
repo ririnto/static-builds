@@ -201,7 +201,11 @@ jobs:
           RELEASE_ARCHIVE: ${{ runner.temp }}/${{ inputs.target }}/${{ inputs.target }}-${{ inputs.tag }}.tgz
           TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
-        run: go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
+        run: |-
+          test -f "$RELEASE_ARCHIVE"
+          RELEASE_VERSION=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
+          export RELEASE_VERSION
+          go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
 
   publish-image:
     needs: [release, publish]

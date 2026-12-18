@@ -147,7 +147,7 @@ Put global options after the command.
 For a local archive, use `release --clean --snapshot --verbose --timeout=6h --skip=publish,validate`.
 Changing `--timeout` cannot extend a CI runner or project limit.
 
-The package is `dist/packages/<target>-<tag>.tgz`.
+The local snapshot is `dist/packages/<target>-<tag>.tgz`.
 Its [SHA-256 checksum](https://goreleaser.com/customization/package/checksum/) is a separate `.tgz.sha256` file containing exactly 64 hexadecimal characters without a filename or trailing newline.
 Compare the digest with a trusted checksum before using the archive.
 It provides no signature or verification of upstream source downloads.
@@ -165,7 +165,8 @@ GOPROXY=off GOTOOLCHAIN=local go tool task manifest -- verify-release dnsmasq di
 If you have the compiled metadata tool, run `metadata verify-release <target> <archive>` beside `metadata.json` without installing Go.
 The [verifier](cmd/metadata/release.go) reads the archive without extracting or running it.
 It checks the digest and requires exactly one regular file for each `release_files` path.
-The longest matching target name wins, so an `nginx-upstream-healthcheck` archive cannot pass as `nginx`.
+For a version-only filename, select the target from the release tag and use the manifest from that release.
+For a target-prefixed filename, the longest matching target name wins.
 
 Success prints `verified` followed by the path and exits with status zero.
 A missing file, bad digest, ambiguous target, duplicate entry or unexpected member produces a diagnostic on standard error and a nonzero exit status.
@@ -677,6 +678,7 @@ A valid binary release tag outside those limits skips image publication.
 [Release From Main](.github/workflows/release-from-main.yml) checks the merged manifest on each push to `main`.
 It selects targets that still need a published binary package for their upstream version and builds them in parallel.
 Published archives under older packaging revisions count for the same upstream version.
+For a version-only archive, GitHub must list both the archive and its checksum file.
 Drafts, bare tags and incomplete package uploads remain eligible.
 If GitHub cannot supply the release list, the workflow fails before publication.
 
@@ -734,6 +736,8 @@ See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/RE
 Keep publisher credentials out of build steps.
 On both hosts a separate publication job takes the successful build's archive, preserves it outside `dist/packages/` and passes its path as `RELEASE_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
+GitHub names new release assets `<upstream-version>.tgz` and `<upstream-version>.tgz.sha256`, such as `3.4.8.tgz` and `3.4.8.tgz.sha256` for HAProxy.
+The release tag identifies the target and any packaging revision.
 Select one provider per invocation.
 Before retrying, check the existing release because [GoReleaser](.goreleaser.yaml) can replace its assets.
 

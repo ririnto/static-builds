@@ -102,7 +102,9 @@ for (const line of readFileSync(releaseList, "utf-8")
       (suffix === "" || /^\.\d+$/u.test(suffix) || /^-.+$/u.test(suffix))
     ) {
       const archive = `${target}-${tag}.tgz`;
+      const versionArchive = `${version}.tgz`;
       if (
+        (names.has(versionArchive) && names.has(`${versionArchive}.sha256`)) ||
         (names.has(archive) && names.has(`${archive}.sha256`)) ||
         names.has(`${tag}.tgz`) ||
         names.has(`${tag}.tar.gz`) ||
