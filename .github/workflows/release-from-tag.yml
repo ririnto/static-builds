@@ -21,6 +21,7 @@ jobs:
       contents: read
     outputs:
       target: ${{ steps.resolve.outputs.target }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -33,11 +34,16 @@ jobs:
       - name: Resolve and validate release target
         id: resolve
         run: |-
-          set -o pipefail
-          go tool task manifest -- get-target-from-tag "$GITHUB_REF_NAME" | sed 's/^/target=/' >> "$GITHUB_OUTPUT"
+          target=$(go tool task manifest -- get-target-from-tag "$GITHUB_REF_NAME")
+          version=$(go tool task manifest -- get-official-version "$target")
+          echo "target=$target" >>"$GITHUB_OUTPUT"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
 
   release:
     needs: resolve-target
+    concurrency:
+      group: release:${{ needs.resolve-target.outputs.target }}:${{ needs.resolve-target.outputs.version }}
+      cancel-in-progress: false
     permissions:
       contents: write
       packages: write

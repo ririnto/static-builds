@@ -23,7 +23,7 @@ The model does not prove download integrity, retry liveness, or concurrent publi
 | --- | --- | --- |
 | Build task | Metadata arguments, caller-supplied client options, filtered repository context, rootless BuildKit and export. | [Task](../Taskfile.yaml) propagates failed commands before the next build phase. |
 | Docker artifact | Source, configure, compile, install, static verification, final copy. | Each target's final stage depends on its verify stage. |
-| GitHub release | Resolve tag, validate version, build, package, scan, upload, publish. | The [package and image publishers](workflows/template-release.yml) depend on a successful build job and can fail independently. |
+| GitHub release | Select a missing upstream version or resolve a pushed tag, build, package, scan, upload, publish. | [Automatic releases](../README.md#automatic-github-releases) recheck published assets before uploading. |
 | Release retry | Existing release or missing release, asset replacement or release creation. | [GoReleaser](../.goreleaser.yaml) can replace existing release assets on retry. |
 | GitLab package | Branch pipeline, generated configuration, automatic child pipeline, manual build, artifacts. | [Branch builds](../README.md#gitlab-ci) stop at artifacts, while matching tags can publish after a successful build. |
 | Contributor hooks | Git operation, checks, success or blocked operation. | A failed [contributor check](CONTRIBUTING.md#git-hooks) blocks both commit and push. |

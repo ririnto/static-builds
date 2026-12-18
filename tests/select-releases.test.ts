@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempDisposableSync,
+  writeFileSync
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+const commit = "a".repeat(40);
+const entries = {
+  dnsmasq: { tag_prefix: "dnsmasq", version: "2.93" },
+  nginx: { tag_prefix: "nginx", version: "1.30.7" },
+  "nginx-upstream-healthcheck": {
+    tag_prefix: "nginx-upstream-healthcheck",
+    version: "1.30.7"
+  },
+  "node-exporter": { tag_prefix: "node-exporter", version: "1.13.1" }
+};
+const cli = (input: string, ...arguments_: string[]) => {
+  using directory = mkdtempDisposableSync(path.join(tmpdir(), "release-"));
+  const script = path.join(
+    directory.path,
+    ".github/scripts/select-releases.ts"
+  );
+  mkdirSync(path.dirname(script), { recursive: true });
+  copyFileSync(
+    new URL("../.github/scripts/select-releases.ts", import.meta.url),
+    script
+  );
+  writeFileSync(
+    path.join(directory.path, "metadata.json"),
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(entries).map(([target, entry]) => [
+          target,
+          {
+            env: { VERSION: entry.version },
+            tag_prefix: entry.tag_prefix,
+            version_env_var: "VERSION"
+          }
+        ])
+      )
+    )
+  );
+  return spawnSync(process.execPath, [script, commit, ...arguments_], {
+    encoding: "utf-8",
+    input
+  });
+};
+
+const asset = (name: string, state = "uploaded", size = 200) => ({
+  name,
+  size,
+  state
+});
+const release = (
+  tag: string,
+  assets: ReturnType<typeof asset>[],
+  draft = false
+) => JSON.stringify({ assets, draft, tag_name: tag });
+
+const candidate = (target: keyof typeof entries) => {
+  const { tag_prefix: prefix, version } = entries[target];
+  return { tag: `${prefix}-${version}-main-${commit}`, target, version };
+};
+
+const select = (releases: string[], ...arguments_: string[]) => {
+  const result = cli(releases.join("\n"), ...arguments_);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as unknown;
+};
+
+await test("selects every manifest target when there are no published releases", () => {
+  assert.deepEqual(select([]), {
+    include: [
+      candidate("dnsmasq"),
+      candidate("nginx"),
+      candidate("nginx-upstream-healthcheck"),
+      candidate("node-exporter")
+    ]
+  });
+});
+
+await test("matches historical revisions and isolates overlapping nginx prefixes", () => {
+  const legacy = "nginx-resty-upstream-healthcheck-1.30.7.12";
+  const dnsmasq = "dnsmasq-2.93.3";
+  assert.deepEqual(
+    select([
+      release(legacy, [asset(`${legacy}.tar.gz`)]),
+      release(dnsmasq, [asset(`${dnsmasq}.tgz`)]),
+      release("nginx-1.30.70-1", [asset("nginx-1.30.70-1.tgz")]),
+      release("nginx-1.30.7.1-1", [asset("nginx-1.30.7.1-1.tgz")])
+    ]),
+    { include: [candidate("nginx"), candidate("node-exporter")] }
+  );
+});
+
+await test("only a published archive and checksum pair completes a current release", () => {
+  const currentTag = "nginx-1.30.7-0.2.7-1";
+  const archive = `nginx-${currentTag}.tgz`;
+  const checksum = `${archive}.sha256`;
+  const ready = [asset(archive), asset(checksum)];
+  for (const releases of [
+    [release(currentTag, [])],
+    [release(currentTag, ready, true)],
+    [release(currentTag, [asset(archive)])],
+    [release(currentTag, [asset(checksum)])],
+    [release(currentTag, [asset(archive, "starter"), asset(checksum)])],
+    [release(currentTag, [asset(archive, "uploaded", 0), asset(checksum)])],
+    [release(currentTag, [asset("other.tgz"), asset("other.tgz.sha256")])]
+  ]) {
+    assert.deepEqual(select(releases, "nginx"), {
+      include: [candidate("nginx")]
+    });
+  }
+  assert.deepEqual(select([release(currentTag, ready)], "nginx"), {
+    include: []
+  });
+});
+
+await test("fails without publishing a partial release matrix when the lookup response is invalid", () => {
+  for (const payload of [
+    "indeterminate",
+    JSON.stringify({ message: "API rate limit exceeded" }),
+    JSON.stringify({ assets: [{}], draft: false, tag_name: "nginx-1.30.7-1" })
+  ]) {
+    const result = cli(`${release("dnsmasq-2.93", [])}\n${payload}`);
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+  }
+});
