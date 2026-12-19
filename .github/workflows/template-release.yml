@@ -223,16 +223,15 @@ jobs:
 
       - name: Verify the requested tag still points to the build commit
         if: ${{ !inputs.automatic }}
+        shell: bash
         env:
           TAG: ${{ inputs.tag }}
         run: |-
           ref="refs/tags/$TAG"
-          refs=$(git ls-remote --exit-code origin "$ref" "$ref^{}")
-          commit=$(echo "$refs" | awk -v ref="$ref" '
+          if ! git ls-remote --exit-code origin "$ref" "$ref^{}" | awk -v ref="$ref" -v expected="$(git rev-parse HEAD)" '
             $2 == ref { direct = $1 }
             $2 == ref "^{}" { peeled = $1 }
-            END { print (peeled != "" ? peeled : direct) }')
-          if [ "$commit" != "$(git rev-parse HEAD)" ]; then
+            END { exit (expected == "" || expected != (peeled != "" ? peeled : direct)) }'; then
             echo "::error::The release tag no longer points to the build commit."
             exit 1
           fi
