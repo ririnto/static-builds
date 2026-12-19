@@ -3,6 +3,7 @@ package tests
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -141,6 +142,114 @@ func TestGitLabPackagesAffectedTargets(t *testing.T) {
 			default:
 				require.Empty(t, pipeline.Include)
 				require.Equal(t, []string{`echo "No affected packages."`}, pipeline.NoAffected.Script)
+			}
+		})
+	}
+}
+
+func TestGitLabPackagePublication(t *testing.T) {
+	t.Parallel()
+	const name = "gitlab-static-package-$[[ inputs.target ]]"
+	var job map[string]struct{ Script []string }
+	source, err := os.Open("../templates/static-release.yml")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, source.Close()) })
+	decoder := yaml.NewDecoder(source)
+	require.NoError(t, decoder.Decode(new(any)))
+	require.NoError(t, decoder.Decode(&job))
+	require.Len(t, job, 1)
+	script := job[name].Script
+	require.NotEmpty(t, script)
+
+	for _, row := range []struct {
+		name, ciTag, componentTag, publishExit, diagnostic string
+		annotated, stale, publish, brokenArchive           bool
+	}{
+		{name: "branch"},
+		{name: "different tag", ciTag: "other", componentTag: "nginx-1", diagnostic: "does not match"},
+		{name: "missing ref", ciTag: "nginx-1", componentTag: "nginx-1", diagnostic: "release tag"},
+		{name: "stale ref", ciTag: "nginx-1", componentTag: "nginx-1", stale: true, diagnostic: "no longer points"},
+		{name: "annotated ref", ciTag: "nginx-1", componentTag: "nginx-1", annotated: true, publish: true},
+		{name: "missing musl checksum", ciTag: "nginx-1", componentTag: "nginx-1", brokenArchive: true, diagnostic: "nginx-nginx-1-musl.tgz.sha256"},
+		{name: "lightweight ref with failed upload", ciTag: "nginx-1", componentTag: "nginx-1", publishExit: "17", publish: true},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			fixture := newTaskFixture(t)
+			mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "Base"))
+			old, err := fixture.command(t, "git", "rev-parse", "HEAD").Output()
+			require.NoError(t, err)
+			mustRunFixtureCommand(t, fixture.command(t, "git", "remote", "add", "origin", fixture.root))
+			if row.publish || row.stale || row.brokenArchive {
+				args := []string{"-c", "user.name=Test", "-c", "user.email=test@example.com", "tag"}
+				if row.annotated {
+					args = append(args, "-a", "-m", "Fixture")
+				}
+				mustRunFixtureCommand(t, fixture.command(t, "git", append(args, row.componentTag)...))
+			}
+			if row.stale {
+				mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "New"))
+			}
+			head, err := fixture.command(t, "git", "rev-parse", "HEAD").Output()
+			require.NoError(t, err)
+			require.Equal(t, row.stale, string(old) != string(head))
+
+			fixture.write(t, "bin/su-exec", []byte("#!/bin/sh\nshift\nexec \"$@\"\n"))
+			fixture.write(t, "bin/go", []byte(`#!/bin/sh
+case "$3" in
+  manifest)
+    test -z "${GITLAB_TOKEN:-}" && test -f "$7" || exit 91
+    echo "$7" >> verified
+    ;;
+  goreleaser)
+    test "$GITLAB_TOKEN" = test-token && test "$GORELEASER_FORCE_TOKEN" = gitlab || exit 92
+    test -f "$RELEASE_ARCHIVE" && test -f "$RELEASE_MUSL_ARCHIVE" || exit 93
+    rm dist/packages/*
+    echo published > publisher
+    exit "${PUBLISH_EXIT:-0}"
+    ;;
+  *) exit 94 ;;
+esac
+`))
+			for _, binary := range []string{"su-exec", "go"} {
+				require.NoError(t, os.Chmod(filepath.Join(fixture.root, "bin", binary), 0700))
+			}
+			files := []string{"nginx-nginx-1.tgz", "nginx-nginx-1.tgz.sha256", "nginx-nginx-1-musl.tgz", "nginx-nginx-1-musl.tgz.sha256"}
+			if row.brokenArchive {
+				files = files[:len(files)-1]
+			}
+			for _, filename := range files {
+				fixture.write(t, "dist/packages/"+filename, []byte(filename))
+			}
+
+			command := fixture.command(t, "sh", "-ec", script[len(script)-1])
+			command.Env = append(command.Env, "PATH="+filepath.Join(fixture.root, "bin")+":"+os.Getenv("PATH"),
+				"GITLAB_TOKEN=", "CI_JOB_TOKEN=test-token", "TAG=nginx-1", "TARGET_INPUT=nginx",
+				"CI_COMMIT_TAG="+row.ciTag, "RELEASE_TAG="+row.componentTag,
+				"CI_COMMIT_SHA="+strings.TrimSpace(string(head)), "PUBLISH_EXIT="+row.publishExit)
+			output, err := command.CombinedOutput()
+			switch {
+			case row.publishExit != "":
+				var exit *exec.ExitError
+				require.ErrorAs(t, err, &exit, "%s", output)
+				require.Equal(t, 17, exit.ExitCode())
+			case row.diagnostic != "":
+				require.Error(t, err, "%s", output)
+				require.Contains(t, string(output), row.diagnostic)
+			default:
+				require.NoError(t, err, "%s", output)
+			}
+			if row.publish {
+				require.FileExists(t, filepath.Join(fixture.root, "publisher"))
+				probes, err := os.ReadFile(filepath.Join(fixture.root, "verified"))
+				require.NoError(t, err)
+				require.Equal(t, "dist/packages/nginx-nginx-1.tgz\ndist/packages/nginx-nginx-1-musl.tgz\n", string(probes))
+			} else {
+				require.NoFileExists(t, filepath.Join(fixture.root, "publisher"))
+			}
+			for _, filename := range files {
+				content, err := os.ReadFile(filepath.Join(fixture.root, "dist/packages", filename))
+				require.NoError(t, err)
+				require.Equal(t, filename, string(content))
 			}
 		})
 	}

@@ -32,7 +32,7 @@ function(release_tag='', previous_manifest=null, changed_paths='')
         rules: [{ 'if': '$CI_PIPELINE_SOURCE == "parent_pipeline"' }],
         script: ['echo "No affected packages."'],
       },
-    } else { stages: ['build', 'release'], include: [
+    } else { stages: ['build'], include: [
       {
         component: std.extVar('component_ref'),
         inputs:
