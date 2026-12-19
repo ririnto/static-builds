@@ -10,7 +10,7 @@
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NGINX_VERSION": "1.30.9",
       "NGINX_VTS_MODULE_VERSION": "0.2.7",
-      "NJS_VERSION": "1.0.2",
+      "NJS_VERSION": "1.0.3",
       "QUICKJS_VERSION": "0.18.0"
     },
     "downloads": [
@@ -44,7 +44,7 @@
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
       "NGINX_VERSION": "1.30.9",
       "NGINX_VTS_MODULE_VERSION": "0.2.7",
-      "NJS_VERSION": "1.0.2",
+      "NJS_VERSION": "1.0.3",
       "QUICKJS_VERSION": "0.18.0"
     },
     "downloads": [
