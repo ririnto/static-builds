@@ -71,7 +71,7 @@ spec:
           echo "Could not read the release tag from origin." >&2
           exit 1
         fi
-        if ! printf '%s\n' "$refs" | awk -v ref="$ref" -v expected="$CI_COMMIT_SHA" '
+        if ! echo "$refs" | awk -v ref="$ref" -v expected="$CI_COMMIT_SHA" '
           $2 == ref { direct = $1 }
           $2 == ref "^{}" { peeled = $1 }
           END { exit (expected == "" || expected != (peeled != "" ? peeled : direct)) }'; then
