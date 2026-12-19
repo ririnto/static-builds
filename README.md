@@ -658,16 +658,16 @@ Use `<prefix>-<version>-<suffix>` when tagging an explicit packaging revision.
 Read the prefix and version from the target's manifest entry before tagging.
 
 ```sh
-go tool task manifest -- get-tag-prefix nginx
-go tool task manifest -- get-official-version nginx
-go tool task manifest -- get-target-from-tag nginx-1.30.7-0.2.7-1
+prefix=$(go tool task manifest -- get-tag-prefix nginx) &&
+  version=$(go tool task manifest -- get-official-version nginx) &&
+  go tool task manifest -- get-target-from-tag "$prefix-$version-0.2.7-1"
 ```
 
 The last command validates the proposed tag without creating it.
 Use the exact version named by `version_env_var` and a nonempty suffix for a packaging revision.
 The suffix can contain dots and dashes.
-For example, `coredns-1.15.0-1` uses suffix `1` and `nginx-1.30.7-0.2.7-1` uses `0.2.7-1`.
-The longest matching prefix wins, so `nginx-upstream-healthcheck-1.30.7-0.2.7-1` selects the healthcheck target.
+For example, the command above uses the suffix `0.2.7-1`.
+The longest matching prefix wins, so `nginx-upstream-healthcheck-<version>-0.2.7-1` selects the healthcheck target when `<version>` matches its manifest entry.
 
 If you also need a GHCR image, keep the full tag within 128 ASCII characters.
 Start with a letter, digit or underscore and use only letters, digits, underscores, periods or dashes.
