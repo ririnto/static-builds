@@ -159,7 +159,7 @@
       "UBI10_VERIFY_IMAGE": "redhat/ubi10-minimal:10.3-1795002774",
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
-      "HTTPD_VERSION": "2.4.71",
+      "HTTPD_VERSION": "2.4.72",
       "APR_VERSION": "1.7.6",
       "APR_UTIL_VERSION": "1.6.6"
     },
