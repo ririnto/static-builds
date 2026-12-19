@@ -49,15 +49,15 @@ jobs:
     if: ${{ !cancelled() && (!inputs.automatic || needs.select.outputs.needed == 'true') }}
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
+      packages: write
       security-events: write
-    outputs:
-      image: ${{ steps.image.outputs.reference }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -187,42 +187,16 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  publish:
-    needs: release
-    if: ${{ !cancelled() && needs.release.result == 'success' && inputs.upload_release }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      published: ${{ steps.upload.outcome == 'success' }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Recheck published packages
-        if: ${{ inputs.automatic }}
-        id: select
+        if: ${{ inputs.upload_release && inputs.automatic }}
+        id: recheck
         uses: ./.github/actions/select-releases
         with:
           target: ${{ inputs.target }}
           tag: ${{ inputs.tag }}
 
-      - name: Set up Go
-        if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-
-      - name: Download release package
-        if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ inputs.target }}-release-package
-          path: ${{ runner.temp }}/${{ inputs.target }}
-
       - name: Verify the requested tag still points to the build commit
-        if: ${{ !inputs.automatic }}
+        if: ${{ inputs.upload_release && !inputs.automatic }}
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
@@ -237,40 +211,29 @@ jobs:
           fi
 
       - name: Publish assets to release
-        if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
+        if: ${{ inputs.upload_release && (!inputs.automatic || steps.recheck.outputs.needed == 'true') }}
         id: upload
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
-          RELEASE_ARCHIVE: ${{ runner.temp }}/${{ inputs.target }}/${{ inputs.target }}-${{ inputs.tag }}.tgz
-          RELEASE_MUSL_ARCHIVE: ${{ runner.temp }}/${{ inputs.target }}/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz
+          RELEASE_ARCHIVE: ${{ runner.temp }}/release-package/${{ inputs.target }}-${{ inputs.tag }}.tgz
+          RELEASE_MUSL_ARCHIVE: ${{ runner.temp }}/release-package/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz
           TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
         run: |-
+          mv dist/packages "$RUNNER_TEMP/release-package"
           go tool task manifest -- verify-release "$TARGET_INPUT" "$RELEASE_ARCHIVE"
           go tool task manifest -- verify-release "$TARGET_INPUT" "$RELEASE_MUSL_ARCHIVE"
           RELEASE_VERSION=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
           export RELEASE_VERSION
           go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
 
-  publish-image:
-    needs: [release, publish]
-    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.image != '' && (!inputs.automatic || needs.publish.outputs.published == 'true') }}
-    runs-on: ubuntu-latest
-    permissions:
-      packages: write
-    steps:
-      - name: Download container image
-        uses: actions/download-artifact@v8
-        with:
-          name: ${{ inputs.target }}-release-image
-          path: ${{ runner.temp }}
-
       - name: Publish container image
+        if: ${{ steps.upload.outcome == 'success' && steps.image.outputs.reference != '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          IMAGE: ${{ needs.release.outputs.image }}
+          IMAGE: ${{ steps.image.outputs.reference }}
         run: |-
-          docker load --input "$RUNNER_TEMP/image.tgz"
+          docker load --input "$RUNNER_TEMP/image.tar"
           echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE"

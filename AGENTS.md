@@ -47,8 +47,9 @@
 - Document approved target-specific variations without turning them into universal requirements.
 - Export final binaries directly under `dist/<target>` and keep GoReleaser cleanup confined to `dist/packages`.
 - Serialize releases per checkout and preserve needed packages before cleaning shared distribution output.
-- Keep publication separate from building so publisher credentials never execute build hooks.
-- Request minimum permissions and grant repository write access only to publishing jobs.
+- Verify build artifacts before publishing them.
+- Use one job for building and publishing only when all its steps can be trusted with the job's publishing permissions.
+- Grant each job only the permissions it needs, and reserve repository write access for jobs that publish.
 - Keep branch packages artifact-only and publish tag releases separately.
 - Use the existing GitLab job token rather than introducing stored publisher credentials.
 - Preserve the project's custom GitLab configuration path and component discovery requirements when renaming files.

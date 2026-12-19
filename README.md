@@ -742,9 +742,10 @@ For example, [Node Exporter](node-exporter/README.md) includes its license and n
 The nginx archives contain only the binary.
 See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/README.md) guides for the configuration supplied by their images.
 
-Keep publisher credentials out of build steps.
-On both hosts a separate publication job reads the built archives from outside `dist/packages/`.
-It passes the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
+On GitHub, one release job builds, verifies and publishes the packages.
+On GitLab, a separate publication job consumes the built packages.
+Both paths keep the built archives outside `dist/packages/` during publication.
+Both paths pass the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
 GitHub names new glibc release assets `<upstream-version>.tgz` and `<upstream-version>.tgz.sha256`.
 The corresponding musl assets end in `-musl.tgz` and `-musl.tgz.sha256`.
@@ -769,8 +770,11 @@ Glibc jobs upload OCI images and unqualified snapshot packages.
 
 On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds both libc variants with separate caches, scans their exported files with Trivy and uploads both packages with their checksums.
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
-For an eligible tag, a separate job signs in to GHCR with `--password-stdin` and publishes the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
-If only one publication fails, check both destinations before retrying.
+For an eligible tag, the same release job signs in to GHCR with `--password-stdin` and publishes the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+If only one publication fails, check both destinations before retrying the exact tag.
+The automatic main workflow skips a version once its release archives are complete.
+If a tag-triggered run exists for that exact commit, rerun it to recover a missing image.
+A main-only run has no tag-triggered run to retry.
 
 ## Logging Strategy
 
