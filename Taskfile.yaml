@@ -8,7 +8,7 @@ tasks:
     cmds:
       - "{{.TASK_EXE | shellQuote}} --list"
 
-  build:
+  build:variant:
     internal: true
     vars:
       METADATA_ENV:
@@ -24,25 +24,53 @@ tasks:
           {{range reverse (splitList "\n" .METADATA_ENV)}}--opt {{printf "build-arg:%s" . | shellQuote}} {{end}}{{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
 
   build:musl:
-    desc: Build the default variant (-- <target> [buildctl args...])
+    desc: Build a static musl variant (-- <target> [buildctl args...])
     cmds:
-      - task: build
+      - task: build:variant
         vars:
           CLI_ARGS_LIST:
             ref: .CLI_ARGS_LIST
           DOCKERFILE: musl.Dockerfile
 
+  build:
+    desc: Build the default static glibc variant (-- <target> [buildctl args...])
+    cmds:
+      - task: build:glibc
+        vars:
+          CLI_ARGS_LIST:
+            ref: .CLI_ARGS_LIST
+
   snapshot:
-    desc: Download, build, and package without publishing (-- <target> [buildctl args...])
+    desc: Download, build, and package glibc without publishing (-- <target> [buildctl args...])
+    cmds:
+      - task: snapshot:variant
+        vars:
+          CLI_ARGS_LIST:
+            ref: .CLI_ARGS_LIST
+          BUILD_LIBC: glibc
+
+  snapshot:musl:
+    desc: Download, build, and package musl without publishing (-- <target> [buildctl args...])
+    cmds:
+      - task: snapshot:variant
+        vars:
+          CLI_ARGS_LIST:
+            ref: .CLI_ARGS_LIST
+          BUILD_LIBC: musl
+
+  snapshot:variant:
+    internal: true
+    env:
+      BUILD_LIBC: "{{.BUILD_LIBC}}"
     cmds:
       - go tool task download -- {{index .CLI_ARGS_LIST 0 | shellQuote}}
-      - go tool task build:musl -- {{index .CLI_ARGS_LIST 0 | shellQuote}} --output {{printf "type=local,dest=dist/%s" (index .CLI_ARGS_LIST 0) | shellQuote}} {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
+      - go tool task build:{{.BUILD_LIBC}} -- {{index .CLI_ARGS_LIST 0 | shellQuote}} --output {{printf "type=local,dest=dist/%s" (index .CLI_ARGS_LIST 0) | shellQuote}} {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
       - go tool task goreleaser -- {{index .CLI_ARGS_LIST 0 | shellQuote}} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
 
   build:glibc:
     desc: Build a static glibc variant (-- <target> [buildctl args...])
     cmds:
-      - task: build
+      - task: build:variant
         vars:
           CLI_ARGS_LIST:
             ref: .CLI_ARGS_LIST

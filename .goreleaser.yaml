@@ -9,7 +9,7 @@ archives:
   - meta: true
     formats:
       - tgz
-    name_template: "{{ .Env.TARGET }}-{{ .Env.TAG }}"
+    name_template: '{{ .Env.TARGET }}-{{ .Env.TAG }}{{ if eq (index .Env "BUILD_LIBC") "musl" }}-musl{{ end }}'
     files:
       - src: 'dist/{{ .Env.TARGET }}/{ {{- replace (filter .Env.RELEASE_FILES "^bin/") "\n" "," -}} }'
         dst: bin
@@ -23,6 +23,8 @@ checksum:
   extra_files: &release_archive
     - glob: '{{ if isEnvSet "RELEASE_ARCHIVE" }}{{ .Env.RELEASE_ARCHIVE }}{{ end }}'
       name_template: '{{ if isEnvSet "RELEASE_VERSION" }}{{ .Env.RELEASE_VERSION }}.tgz{{ end }}'
+    - glob: '{{ if isEnvSet "RELEASE_MUSL_ARCHIVE" }}{{ .Env.RELEASE_MUSL_ARCHIVE }}{{ end }}'
+      name_template: '{{ if isEnvSet "RELEASE_VERSION" }}{{ .Env.RELEASE_VERSION }}-musl.tgz{{ end }}'
 
 changelog:
   disable: true
@@ -31,6 +33,7 @@ release:
   target_commitish: "{{ .FullCommit }}"
   name_template: "{{ .Env.TAG }}"
   draft: false
+  make_latest: '{{ if regexMatch "-libc-[0-9]+$" .Env.TAG }}false{{ end }}'
   prerelease: "false"
   extra_files: *release_archive
   replace_existing_artifacts: true

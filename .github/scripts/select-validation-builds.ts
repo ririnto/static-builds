@@ -51,12 +51,12 @@ if (event === "pull_request") {
     .filter((file) => file.length > 0 && !file.endsWith(".md"));
   const sharedFiles = new Set([
     ".dockerignore",
+    ".goreleaser.yaml",
     "Taskfile.yaml",
     "go.mod",
     "go.sum"
   ]);
   if (variant === "musl") {
-    sharedFiles.add(".goreleaser.yaml");
     sharedFiles.add("compose.yaml");
   }
   const sharedDirectories = [

@@ -38,7 +38,7 @@ services:
       - go
       - tool
       - task
-      - snapshot
+      - ${SNAPSHOT_TASK:-snapshot}
       - --
     command: ""
     volumes:

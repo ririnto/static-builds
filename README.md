@@ -51,7 +51,9 @@ docker compose run --rm build dnsmasq
 ```
 
 Replace `dnsmasq` with the target's directory name.
-Compose defaults to `TAG=local` and writes `dist/packages/dnsmasq-local.tgz` and its `.sha256` file.
+Compose builds glibc by default with `TAG=local` and writes `dist/packages/dnsmasq-local.tgz` and its `.sha256` file.
+To choose musl, run `SNAPSHOT_TASK=snapshot:musl docker compose run --rm build dnsmasq`.
+It writes `dist/packages/dnsmasq-local-musl.tgz` and its checksum.
 To name the archive for the [offline verification example](#build-and-package-without-publishing), run `TAG=dnsmasq-local docker compose run --rm build dnsmasq`.
 
 Compose mounts the checkout read-only except for `.cache/` and `dist/`.
@@ -91,7 +93,8 @@ To fetch sources alone, run `go tool task download -- nginx` or `pnpm download n
 The default platform is `linux/amd64`.
 `BUILDKIT_PLATFORM` selects the output architecture while the daemon runs on the host architecture.
 Use a native worker or configure emulation on the host before cross-building.
-The default Vector build uses a fixed x86_64 archive.
+Vector supports only amd64.
+Its musl build uses a fixed x86_64 archive.
 
 - With Compose, run `BUILDKIT_PLATFORM=linux/arm64 docker compose run --rm build dnsmasq`.
 - With pnpm on Linux, run `BUILDKIT_PLATFORM=linux/arm64 TAG=nginx-local pnpm build nginx`.
@@ -110,15 +113,16 @@ For example, inspect the build log and export files without packaging them.
 
 ```sh
 go tool task download -- dnsmasq
-go tool task build:musl -- dnsmasq --output type=local,dest=dist/dnsmasq --progress=plain
+go tool task build -- dnsmasq --output type=local,dest=dist/dnsmasq --progress=plain
 ```
 
 Supply `--output` for a direct BuildKit export.
+Use `build:musl` to export musl without packaging or `snapshot:musl` to build and package musl.
 The worker must support that output type, the selected platform and any cache backends you request.
 The [build context](.dockerignore) includes completed downloads and excludes locks, partial downloads, private tooling and previous output.
 
 Use `go tool task buildctl -- --help` for client options.
-Pass them after the target to `build:musl`, `snapshot` or the Compose service.
+Pass them after the target to `build`, `build:musl`, `snapshot`, `snapshot:musl` or the Compose service.
 For example, add `--import-cache type=local,src=.cache/dnsmasq` and `--export-cache type=local,dest=.cache/dnsmasq,mode=max` to reuse a local cache.
 Compose also retains internal state in its `buildkit-state` volume.
 
@@ -147,7 +151,9 @@ Put global options after the command.
 For a local archive, use `release --clean --snapshot --verbose --timeout=6h --skip=publish,validate`.
 Changing `--timeout` cannot extend a CI runner or project limit.
 
-The local snapshot is `dist/packages/<target>-<tag>.tgz`.
+The glibc snapshot is `dist/packages/<target>-<tag>.tgz`.
+The musl snapshot ends in `-musl.tgz`.
+Both variants use the same local package directory, so move the first archive and checksum out before building the other variant in the same checkout.
 Its [SHA-256 checksum](https://goreleaser.com/customization/package/checksum/) is a separate `.tgz.sha256` file containing exactly 64 hexadecimal characters without a filename or trailing newline.
 Compare the digest with a trusted checksum before using the archive.
 It provides no signature or verification of upstream source downloads.
@@ -734,9 +740,13 @@ The nginx archives contain only the binary.
 See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/README.md) guides for the configuration supplied by their images.
 
 Keep publisher credentials out of build steps.
-On both hosts a separate publication job takes the successful build's archive, preserves it outside `dist/packages/` and passes its path as `RELEASE_ARCHIVE`.
+On both hosts a separate publication job reads the built archives from outside `dist/packages/`.
+It passes the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
-GitHub names new release assets `<upstream-version>.tgz` and `<upstream-version>.tgz.sha256`, such as `3.4.8.tgz` and `3.4.8.tgz.sha256` for HAProxy.
+GitHub names new glibc release assets `<upstream-version>.tgz` and `<upstream-version>.tgz.sha256`.
+The corresponding musl assets end in `-musl.tgz` and `-musl.tgz.sha256`.
+Older releases may contain only musl in an unqualified archive.
+This naming change does not rebuild existing releases.
 The release tag identifies the target and any packaging revision.
 Select one provider per invocation.
 Before retrying, check the existing release because [GoReleaser](.goreleaser.yaml) can replace its assets.
@@ -751,12 +761,12 @@ An empty selection skips the build jobs.
 Run glibc validation manually to build all targets on the selected ref.
 Vector runs on amd64 only.
 Each job uses a separate checkout and a target and architecture cache.
-Musl jobs upload snapshot packages.
-Glibc jobs upload OCI images.
+Musl jobs upload suffixed snapshot packages.
+Glibc jobs upload OCI images and unqualified snapshot packages.
 
-On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds the selected target with its own cache, scans the exported tree with Trivy and uploads the tree, archive and checksum.
+On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds both libc variants with separate caches, scans their exported files with Trivy and uploads both packages with their checksums.
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
-For an eligible tag, a separate job signs in to GHCR with `--password-stdin` and publishes the Linux amd64 image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+For an eligible tag, a separate job signs in to GHCR with `--password-stdin` and publishes the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
 If only one publication fails, check both destinations before retrying.
 
 ## Logging Strategy
@@ -782,5 +792,5 @@ The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [
 Check CI capacity and [rootless runner permissions](.github/CONTRIBUTING.md#target-builds-and-packaging) if a job cannot start.
 The triggering user needs release access and any required protected-tag permissions.
 Enable package uploads for the project.
-The publisher uses the existing [GitLab job token](https://goreleaser.com/customization/publish/scm/gitlab/) to upload the archive and checksum to the Generic Package Registry and link them from the release.
+The publisher uses the existing [GitLab job token](https://goreleaser.com/customization/publish/scm/gitlab/) to upload both archives and their checksums to the Generic Package Registry and link them from the release.
 For a self-managed instance, check the checkout's origin, `CI_API_V4_URL` and `CI_SERVER_URL` before changing credentials.

@@ -49,10 +49,13 @@ jobs:
     env:
       BUILDKIT_PLATFORM: linux/${{ matrix.arch }}
       BUILD_TARGET: ${{ matrix.target }}
+      TAG: pr-${{ github.event.pull_request.number }}-${{ matrix.arch }}
+      GORELEASER_CURRENT_TAG: pr-${{ github.event.pull_request.number }}-${{ matrix.arch }}
       CACHE_SCOPE: validation-glibc-${{ matrix.target }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-go@v7
@@ -73,13 +76,22 @@ jobs:
         run: |-
           go tool task build:glibc -- "$BUILD_TARGET" \
             --output "type=oci,dest=$RUNNER_TEMP/glibc.oci.tar" \
+            --output "type=local,dest=dist/$BUILD_TARGET" \
             --import-cache "type=gha,scope=$CACHE_SCOPE" \
             --export-cache "type=gha,scope=$CACHE_SCOPE,mode=max"
 
-      - name: Upload glibc image
+      - name: Package without publishing
+        run: |-
+          go tool task goreleaser -- "$BUILD_TARGET" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
+          go tool task manifest -- verify-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG.tgz"
+
+      - name: Upload glibc image and package
         uses: actions/upload-artifact@v7
         with:
           name: glibc-${{ matrix.target }}-${{ matrix.arch }}
-          path: ${{ runner.temp }}/glibc.oci.tar
+          path: |-
+            ${{ runner.temp }}/glibc.oci.tar
+            dist/packages/${{ matrix.target }}-${{ env.TAG }}.tgz
+            dist/packages/${{ matrix.target }}-${{ env.TAG }}.tgz.sha256
           if-no-files-found: error
           retention-days: 7

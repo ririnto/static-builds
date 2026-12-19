@@ -105,20 +105,35 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		payload, err := os.ReadFile(filepath.Join(fixture.root, archivePath))
 		require.NoError(t, err)
 		fixture.write(t, "input/"+release.target+".tgz", payload)
+		fixture.write(t, "dist/"+release.target+"/"+release.files[0], []byte("separate musl payload"))
+		musl := fixture.task(t, "goreleaser", "--", release.target, "release", "--clean", "--snapshot", "--skip=publish,validate")
+		musl.Env = append(musl.Env, "TAG="+tag, "GORELEASER_CURRENT_TAG="+tag, "BUILD_LIBC=musl")
+		mustRunFixtureCommand(t, musl)
+		muslArchive := strings.TrimSuffix(archivePath, ".tgz") + "-musl.tgz"
+		mustRunFixtureCommand(t, fixture.task(t, "manifest", "--", "verify-release", release.target, muslArchive))
+		muslPayload, err := os.ReadFile(filepath.Join(fixture.root, muslArchive))
+		require.NoError(t, err)
+		require.NotEqual(t, payload, muslPayload)
+		fixture.write(t, "input/"+release.target+"-musl.tgz", muslPayload)
 		version, err := fixture.task(t, "manifest", "--", "get-official-version", release.target).Output()
 		require.NoError(t, err)
 		command := fixture.task(t, "goreleaser", "--", release.target, "release", "--clean", "--skip=archive,validate")
 		command.Env = append(command.Env,
 			"TAG="+tag, "GORELEASER_CURRENT_TAG="+tag,
 			"RELEASE_ARCHIVE="+filepath.Join(fixture.root, "input", release.target+".tgz"), "RELEASE_VERSION="+strings.TrimSpace(string(version)),
+			"RELEASE_MUSL_ARCHIVE="+filepath.Join(fixture.root, "input", release.target+"-musl.tgz"),
 			"GORELEASER_FORCE_TOKEN=gitlab", "GITLAB_TOKEN=fixture", "CI_JOB_TOKEN=fixture",
 			"CI_API_V4_URL="+server.URL+"/api/v4", "CI_SERVER_URL="+server.URL, "CI_SERVER_VERSION=18.0.0")
 		mustRunFixtureCommand(t, command)
 		prefix := "/api/v4/projects/fixture/static-builds/packages/generic/static-builds/" + tag + "/" + release.version + ".tgz"
 		mutex.Lock()
 		archive, checksum := uploads[prefix], uploads[prefix+".sha256"]
+		muslPrefix := strings.TrimSuffix(prefix, ".tgz") + "-musl.tgz"
+		muslUpload, muslChecksum := uploads[muslPrefix], uploads[muslPrefix+".sha256"]
 		mutex.Unlock()
 		require.Equal(t, payload, archive)
 		require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(payload)), string(checksum))
+		require.Equal(t, muslPayload, muslUpload)
+		require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(muslPayload)), string(muslChecksum))
 	}
 }
