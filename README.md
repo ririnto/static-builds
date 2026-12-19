@@ -770,7 +770,8 @@ Glibc jobs upload OCI images and unqualified snapshot packages.
 
 On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds both libc variants with separate caches, scans their exported files with Trivy and uploads both packages with their checksums.
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
-For an eligible tag, the same release job signs in to GHCR with `--password-stdin` and publishes the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+For an eligible tag, the same release job signs in to GHCR with `--password-stdin` and uses Crane to publish the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+Crane pushes the built image archive without requiring a Docker daemon.
 If only one publication fails, check both destinations before retrying the exact tag.
 The automatic main workflow skips a version once its release archives are complete.
 If a tag-triggered run exists for that exact commit, rerun it to recover a missing image.

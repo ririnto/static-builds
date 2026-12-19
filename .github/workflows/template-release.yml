@@ -234,6 +234,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           IMAGE: ${{ steps.image.outputs.reference }}
         run: |-
-          docker load --input "$RUNNER_TEMP/image.tar"
-          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          echo "$GITHUB_TOKEN" | go tool crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          go tool crane push "$RUNNER_TEMP/image.tar" "$IMAGE"
