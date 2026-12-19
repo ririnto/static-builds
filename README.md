@@ -696,7 +696,10 @@ If the binary package succeeded and the image failed, rerun the failed image job
 
 ### Creating a Release from a Tag
 
-Push a tag when you need a separate packaging revision on GitHub or a release on GitLab.
+Push a new version tag or packaging revision tag to build and publish a release on GitHub or GitLab.
+On GitHub, deleting a tag alone does not start a release build.
+Pushing the same tag again from a commit with the release workflow rebuilds both libc variants and replaces the corresponding release assets.
+Use a new packaging revision tag when existing download bytes must remain unchanged.
 Select the destination host and check publication permissions before tagging.
 For a [GitLab release](#gitlab-ci), confirm a compatible runner is available.
 
