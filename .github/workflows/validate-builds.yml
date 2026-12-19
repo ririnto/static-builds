@@ -84,14 +84,19 @@ jobs:
             --export-cache "type=gha,scope=validation-${{ matrix.target }}-${{ matrix.arch }},mode=max"
 
       - name: Package without publishing
-        run: go tool task goreleaser -- "${{ matrix.target }}" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
+        env:
+          BUILD_LIBC: musl
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |-
+          go tool task goreleaser -- "$BUILD_TARGET" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
+          go tool task manifest -- verify-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG-musl.tgz"
 
       - name: Upload release package
         uses: actions/upload-artifact@v7
         with:
           name: validation-${{ matrix.target }}-${{ matrix.arch }}
           path: |-
-            dist/packages/${{ matrix.target }}-${{ env.TAG }}.tgz
-            dist/packages/${{ matrix.target }}-${{ env.TAG }}.tgz.sha256
+            dist/packages/${{ matrix.target }}-${{ env.TAG }}-musl.tgz
+            dist/packages/${{ matrix.target }}-${{ env.TAG }}-musl.tgz.sha256
           if-no-files-found: error
           retention-days: 7

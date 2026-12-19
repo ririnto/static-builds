@@ -89,7 +89,23 @@ jobs:
             echo "::notice::Skipping container publication because the release tag is not a valid container tag."
           fi
 
-      - name: Build target
+      - name: Build and package musl
+        env:
+          BUILD_LIBC: musl
+          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |-
+          go tool task build:musl -- "$TARGET_INPUT" \
+            --output "type=local,dest=dist/$TARGET_INPUT" \
+            --import-cache "type=gha,scope=$TARGET_INPUT-musl" \
+            --export-cache "type=gha,scope=$TARGET_INPUT-musl,mode=max"
+          go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --skip=publish,validate
+          mv dist/"$TARGET_INPUT" "$RUNNER_TEMP/musl-build"
+          mkdir "$RUNNER_TEMP/musl-package"
+          mv dist/packages/"$TARGET_INPUT-$TAG-musl.tgz"{,.sha256} "$RUNNER_TEMP/musl-package/"
+
+      - name: Build glibc
         env:
           TARGET_INPUT: ${{ inputs.target }}
           IMAGE: ${{ steps.image.outputs.reference }}
@@ -101,24 +117,32 @@ jobs:
               --opt "label:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
             )
           fi
-          go tool task build:musl -- "$TARGET_INPUT" \
+          go tool task build -- "$TARGET_INPUT" \
             --output "type=local,dest=dist/$TARGET_INPUT" \
-            --import-cache "type=gha,scope=$TARGET_INPUT" \
-            --export-cache "type=gha,scope=$TARGET_INPUT,mode=max" \
+            --import-cache "type=gha,scope=$TARGET_INPUT-glibc" \
+            --export-cache "type=gha,scope=$TARGET_INPUT-glibc,mode=max" \
             "${image_options[@]}"
 
-      - name: Package with GoReleaser
+      - name: Package glibc with GoReleaser
         env:
           GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
           TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
         run: go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --skip=publish,validate
 
+      - name: Collect binaries for scanning
+        env:
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |-
+          mkdir "$RUNNER_TEMP/release-scan"
+          cp -R "$RUNNER_TEMP/musl-build" "$RUNNER_TEMP/release-scan/musl"
+          cp -R "dist/$TARGET_INPUT" "$RUNNER_TEMP/release-scan/glibc"
+
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
-          scan-ref: "dist/${{ inputs.target }}"
+          scan-ref: "${{ runner.temp }}/release-scan"
           format: "sarif"
           output: "trivy-results.sarif"
           severity: "CRITICAL,HIGH"
@@ -135,6 +159,9 @@ jobs:
           path: dist/${{ inputs.target }}
           include-hidden-files: true
 
+      - name: Collect release packages
+        run: mv "$RUNNER_TEMP"/musl-package/* dist/packages/
+
       - name: Upload release package
         uses: actions/upload-artifact@v7
         with:
@@ -142,6 +169,8 @@ jobs:
           path: |-
             dist/packages/${{ inputs.target }}-${{ inputs.tag }}.tgz
             dist/packages/${{ inputs.target }}-${{ inputs.tag }}.tgz.sha256
+            dist/packages/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz
+            dist/packages/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz.sha256
           include-hidden-files: true
           if-no-files-found: error
 
@@ -199,10 +228,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
           RELEASE_ARCHIVE: ${{ runner.temp }}/${{ inputs.target }}/${{ inputs.target }}-${{ inputs.tag }}.tgz
+          RELEASE_MUSL_ARCHIVE: ${{ runner.temp }}/${{ inputs.target }}/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz
           TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
         run: |-
-          test -f "$RELEASE_ARCHIVE"
+          go tool task manifest -- verify-release "$TARGET_INPUT" "$RELEASE_ARCHIVE"
+          go tool task manifest -- verify-release "$TARGET_INPUT" "$RELEASE_MUSL_ARCHIVE"
           RELEASE_VERSION=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
           export RELEASE_VERSION
           go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate

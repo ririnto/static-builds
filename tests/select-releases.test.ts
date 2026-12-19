@@ -60,8 +60,9 @@ const asset = (name: string, state = "uploaded", size = 200) => ({
 const release = (
   tag: string,
   assets: ReturnType<typeof asset>[],
-  draft = false
-) => JSON.stringify({ assets, draft, tag_name: tag });
+  draft = false,
+  body?: string | null
+) => JSON.stringify({ assets, body, draft, tag_name: tag });
 
 const candidate = (target: keyof typeof entries) => {
   const { tag_prefix: prefix, version } = entries[target];
@@ -159,6 +160,43 @@ await test("version-only assets require a matching checksum and belong to their 
         candidate("node-exporter")
       ]
     }
+  );
+});
+
+await test("keeps historical releases complete but requires both pairs for dual-format releases", () => {
+  const tag = "nginx-1.30.7";
+  const revision = `${tag}-libc-1`;
+  const body = "<!-- static-builds:dual-libc-v1 -->\n\nRelease notes";
+  const glibc = [asset("1.30.7.tgz"), asset("1.30.7.tgz.sha256")];
+  const musl = [asset("1.30.7-musl.tgz"), asset("1.30.7-musl.tgz.sha256")];
+  const ready = { include: [] };
+  const incomplete = { include: [candidate("nginx")] };
+  assert.deepEqual(select([release(tag, glibc, false, null)], "nginx"), ready);
+  assert.deepEqual(
+    select([release(tag, [...glibc, ...musl], false, body)], "nginx"),
+    ready
+  );
+  assert.deepEqual(
+    select([release(revision, [...glibc, ...musl], false, null)], "nginx"),
+    ready
+  );
+  for (const partial of [
+    release(tag, glibc, false, body),
+    release(tag, musl, false, body),
+    release(tag, [...glibc, musl[0]], false, body),
+    release(tag, [...glibc, musl[1]], false, null),
+    release(tag, [...glibc, asset("1.30.7-musl.tgz", "starter")], false, null),
+    release(revision, glibc, false, null),
+    release(revision, [...glibc, ...musl], true, body)
+  ]) {
+    assert.deepEqual(select([partial], "nginx"), incomplete);
+  }
+  assert.deepEqual(
+    select(
+      [release(tag, glibc, false, null), release(revision, glibc, false, body)],
+      "nginx"
+    ),
+    ready
   );
 });
 

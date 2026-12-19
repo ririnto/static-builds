@@ -49,13 +49,24 @@ spec:
     - chown -R user:user /run/user/1000 /home/user "$CI_PROJECT_DIR"
   script:
     - su-exec user go tool task download -- "$TARGET_INPUT"
-    - su-exec user go tool task build:musl -- "$TARGET_INPUT" --output "type=local,dest=dist/$TARGET_INPUT" --import-cache "type=local,src=.cache/$TARGET_INPUT" --export-cache "type=local,dest=.cache/$TARGET_INPUT,mode=max"
-    - su-exec user go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --snapshot --skip=publish,validate
+    - su-exec user go tool task build:musl -- "$TARGET_INPUT" --output "type=local,dest=dist/$TARGET_INPUT" --import-cache "type=local,src=.cache/$TARGET_INPUT-musl" --export-cache "type=local,dest=.cache/$TARGET_INPUT-musl,mode=max"
+    - su-exec user env BUILD_LIBC=musl go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --snapshot --skip=publish,validate
+    - |-
+      packages="$(mktemp -d)"
+      mv "dist/packages/$TARGET_INPUT-$TAG-musl.tgz" "dist/packages/$TARGET_INPUT-$TAG-musl.tgz.sha256" "$packages/"
+      mv "dist/$TARGET_INPUT" "dist/$TARGET_INPUT-musl"
+      su-exec user go tool task build -- "$TARGET_INPUT" --output "type=local,dest=dist/$TARGET_INPUT" --import-cache "type=local,src=.cache/$TARGET_INPUT-glibc" --export-cache "type=local,dest=.cache/$TARGET_INPUT-glibc,mode=max"
+      su-exec user go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --snapshot --skip=publish,validate
+      mv "$packages/"* dist/packages/
+      rmdir "$packages"
   artifacts:
     paths:
       - "dist/$[[ inputs.target ]]/"
+      - "dist/$[[ inputs.target ]]-musl/"
       - "dist/packages/$[[ inputs.target ]]-$[[ inputs.package_name ]].tgz"
       - "dist/packages/$[[ inputs.target ]]-$[[ inputs.package_name ]].tgz.sha256"
+      - "dist/packages/$[[ inputs.target ]]-$[[ inputs.package_name ]]-musl.tgz"
+      - "dist/packages/$[[ inputs.target ]]-$[[ inputs.package_name ]]-musl.tgz.sha256"
     when: always
 
 "gitlab-static-release-$[[ inputs.target ]]":
@@ -81,7 +92,13 @@ spec:
     - mkdir -p "$APK_CACHE_DIR"
     - apk --cache-dir "$CI_PROJECT_DIR/$APK_CACHE_DIR" add --update-cache ca-certificates git
   script:
-    - RELEASE_ARCHIVE="$(mktemp -d)/$TARGET_INPUT-$TAG.tgz"
-    - export RELEASE_ARCHIVE
-    - cp "dist/packages/$TARGET_INPUT-$TAG.tgz" "$RELEASE_ARCHIVE"
+    - |-
+      packages="$(mktemp -d)"
+      RELEASE_ARCHIVE="$packages/$TARGET_INPUT-$TAG.tgz"
+      RELEASE_MUSL_ARCHIVE="$packages/$TARGET_INPUT-$TAG-musl.tgz"
+      export RELEASE_ARCHIVE RELEASE_MUSL_ARCHIVE
+      go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/$TARGET_INPUT-$TAG.tgz"
+      go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/$TARGET_INPUT-$TAG-musl.tgz"
+      cp "dist/packages/$TARGET_INPUT-$TAG.tgz" "$RELEASE_ARCHIVE"
+      cp "dist/packages/$TARGET_INPUT-$TAG-musl.tgz" "$RELEASE_MUSL_ARCHIVE"
     - GITLAB_TOKEN="$CI_JOB_TOKEN" go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
