@@ -3,9 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "run-s \"download {1}\" \"build:compile {@} --output type=local,dest=dist/{1}\" \"build:package {1} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate\" --",
-    "build:compile": "go tool task build:musl --",
-    "build:package": "go tool task goreleaser --",
+    "build": "go tool task snapshot --",
     "check": "run-p check:*",
     "check:formal-verification": "pnpm --filter @static-builds/formal-verification check",
     "check:go-mod": "go tool task check:go-mod",

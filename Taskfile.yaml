@@ -60,12 +60,10 @@ tasks:
 
   snapshot:variant:
     internal: true
-    env:
-      BUILD_LIBC: "{{.BUILD_LIBC}}"
     cmds:
       - go tool task download -- {{index .CLI_ARGS_LIST 0 | shellQuote}}
       - go tool task build:{{.BUILD_LIBC}} -- {{index .CLI_ARGS_LIST 0 | shellQuote}} --output {{printf "type=local,dest=dist/%s" (index .CLI_ARGS_LIST 0) | shellQuote}} {{range slice .CLI_ARGS_LIST 1}}{{. | shellQuote}} {{end}}
-      - go tool task goreleaser -- {{index .CLI_ARGS_LIST 0 | shellQuote}} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
+      - env BUILD_LIBC={{.BUILD_LIBC}} go tool task goreleaser -- {{index .CLI_ARGS_LIST 0 | shellQuote}} release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
 
   build:glibc:
     desc: Build a static glibc variant (-- <target> [buildctl args...])

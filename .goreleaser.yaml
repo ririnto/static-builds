@@ -33,6 +33,7 @@ release:
   target_commitish: "{{ .FullCommit }}"
   name_template: "{{ .Env.TAG }}"
   draft: false
+  header: "<!-- static-builds:dual-libc-v1 -->"
   make_latest: '{{ if regexMatch "-libc-[0-9]+$" .Env.TAG }}false{{ end }}'
   prerelease: "false"
   extra_files: *release_archive

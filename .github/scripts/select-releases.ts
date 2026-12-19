@@ -70,6 +70,9 @@ for (const line of readFileSync(releaseList, "utf-8")
   const release: unknown = JSON.parse(line);
   if (
     !isRecord(release) ||
+    (release.body !== undefined &&
+      release.body !== null &&
+      typeof release.body !== "string") ||
     typeof release.tag_name !== "string" ||
     typeof release.draft !== "boolean" ||
     !Array.isArray(release.assets)
@@ -103,13 +106,26 @@ for (const line of readFileSync(releaseList, "utf-8")
     ) {
       const archive = `${target}-${tag}.tgz`;
       const versionArchive = `${version}.tgz`;
-      if (
-        (names.has(versionArchive) && names.has(`${versionArchive}.sha256`)) ||
-        (names.has(archive) && names.has(`${archive}.sha256`)) ||
-        names.has(`${tag}.tgz`) ||
-        names.has(`${tag}.tar.gz`) ||
-        names.has(`${target}-${tag}.tar.gz`)
-      ) {
+      const muslArchive = `${version}-musl.tgz`;
+      const hasPair = (name: string) =>
+        names.has(name) && names.has(`${name}.sha256`);
+      const dual =
+        (release.body ?? "").includes("<!-- static-builds:dual-libc-v1 -->") ||
+        /^-libc-\d+$/u.test(suffix) ||
+        assets.some(
+          (asset) =>
+            isRecord(asset) &&
+            (asset.name === muslArchive ||
+              asset.name === `${muslArchive}.sha256`)
+        );
+      const complete = dual
+        ? hasPair(versionArchive) && hasPair(muslArchive)
+        : hasPair(versionArchive) ||
+          hasPair(archive) ||
+          names.has(`${tag}.tgz`) ||
+          names.has(`${tag}.tar.gz`) ||
+          names.has(`${target}-${tag}.tar.gz`);
+      if (complete) {
         uploaded.add(target);
       }
     }
