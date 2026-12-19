@@ -221,6 +221,22 @@ jobs:
           name: ${{ inputs.target }}-release-package
           path: ${{ runner.temp }}/${{ inputs.target }}
 
+      - name: Verify the requested tag still points to the build commit
+        if: ${{ !inputs.automatic }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |-
+          ref="refs/tags/$TAG"
+          refs=$(git ls-remote --exit-code origin "$ref" "$ref^{}")
+          commit=$(echo "$refs" | awk -v ref="$ref" '
+            $2 == ref { direct = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print (peeled != "" ? peeled : direct) }')
+          if [ "$commit" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::The release tag no longer points to the build commit."
+            exit 1
+          fi
+
       - name: Publish assets to release
         if: ${{ !inputs.automatic || steps.select.outputs.needed == 'true' }}
         id: upload

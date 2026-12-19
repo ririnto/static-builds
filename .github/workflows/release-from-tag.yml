@@ -16,13 +16,13 @@ on:
 
 jobs:
   resolve-target:
+    if: ${{ github.event.created && !github.event.deleted }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       target: ${{ steps.resolve.outputs.target }}
       version: ${{ steps.resolve.outputs.version }}
-      revision: ${{ steps.resolve.outputs.revision }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -39,14 +39,9 @@ jobs:
           version=$(go tool task manifest -- get-official-version "$target")
           echo "target=$target" >>"$GITHUB_OUTPUT"
           echo "version=$version" >>"$GITHUB_OUTPUT"
-          prefix=$(go tool task manifest -- get-tag-prefix "$target")
-          if [ "$GITHUB_REF_NAME" != "$prefix-$version" ]; then
-            echo "revision=true" >>"$GITHUB_OUTPUT"
-          fi
 
   release:
     needs: resolve-target
-    if: ${{ needs.resolve-target.outputs.revision == 'true' }}
     concurrency:
       group: release:${{ needs.resolve-target.outputs.target }}:${{ needs.resolve-target.outputs.version }}
       queue: max
