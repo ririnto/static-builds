@@ -789,7 +789,9 @@ Keep [templates/static-release.yml](templates/static-release.yml) under its curr
 The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [generator](.gitlab/ci/package-pipeline.gitlab-ci.jsonnet) renders the child pipeline.
 
 - **Branch builds** start a child pipeline after `go tool task check:go` passes.
-  Select a manual job for each target whose artifacts you want.
+  A branch push offers manual jobs only for affected targets.
+  Changes to either libc Dockerfile select that target because its job packages both variants.
+  A manual pipeline still offers every target.
   Branch packages stay in CI and carry `-beta` on every branch except `main`.
   Optional build failures leave the parent status unchanged.
 - **Open merge requests** receive only the branch pipeline for each push because the workflow excludes separate merge request pipelines.

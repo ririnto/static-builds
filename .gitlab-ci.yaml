@@ -28,6 +28,8 @@ check:
 generate-package-pipeline:
   stage: prepare
   image: golang:alpine
+  variables:
+    GIT_DEPTH: "0"
   cache:
     key: "apk-golang-alpine-${CI_RUNNER_ID}"
     paths:
@@ -36,12 +38,7 @@ generate-package-pipeline:
     - mkdir -p "$APK_CACHE_DIR"
     - apk --cache-dir "$CI_PROJECT_DIR/$APK_CACHE_DIR" add --update-cache ca-certificates git
   script:
-    - |-
-      target=
-      if [ -n "${CI_COMMIT_TAG:-}" ]; then
-        target=$(go tool task manifest -- get-target-from-tag "$CI_COMMIT_TAG")
-      fi
-      go tool task jsonnet -- -S --ext-str "branch=${CI_COMMIT_BRANCH:-}" --ext-str "target=$target" --ext-str "component_ref=${CI_SERVER_FQDN}/${CI_PROJECT_PATH}/static-release@${CI_COMMIT_REF_NAME}" --tla-str "release_tag=${CI_COMMIT_TAG:-}" >package-pipeline.gitlab-ci.yaml
+    - sh .gitlab/ci/render-package-pipeline.sh >package-pipeline.gitlab-ci.yaml
   artifacts:
     paths:
       - package-pipeline.gitlab-ci.yaml

@@ -23,7 +23,8 @@ func TestGitLabPackagePipeline(t *testing.T) {
 		versions[target.Name] = version
 	}
 	const httpd = "apache-httpd"
-	tag := "httpd-" + versions[httpd] + "-1"
+	canonical := "httpd-" + versions[httpd]
+	tag := canonical + "-1"
 	fixture := taskFixture{root: "..", env: append(os.Environ(), "METADATA_PATH_OVERRIDE=")}
 	for _, scenario := range []struct {
 		name, branch, tag, suffix, policy, wantError string
@@ -34,6 +35,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 		{name: "nested", branch: "codex/topic", suffix: "-beta", policy: "manual"},
 		{name: "no branch", policy: "manual"},
 		{name: "httpd tag", tag: tag, policy: "on_success"},
+		{name: "httpd canonical tag", tag: canonical, policy: "on_success"},
 		{name: "tag without target", tag: tag, wantError: "release tags require one target"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
@@ -83,6 +85,62 @@ func TestGitLabPackagePipeline(t *testing.T) {
 				require.Equal(t, scenario.policy, input.Policy, input.Target)
 				require.Equal(t, &scenario.tag, input.ReleaseTag, input.Target)
 				delete(packages, input.Target)
+			}
+		})
+	}
+}
+
+func TestGitLabPackagesAffectedTargets(t *testing.T) {
+	t.Parallel()
+	fixture := newTaskFixture(t, "metadata.json", ".gitlab/ci/package-pipeline.gitlab-ci.jsonnet", ".gitlab/ci/render-package-pipeline.sh")
+	commit := func() string {
+		t.Helper()
+		mustRunFixtureCommand(t, fixture.command(t, "git", "add", "."))
+		mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture"))
+		output, err := fixture.command(t, "git", "rev-parse", "HEAD").Output()
+		require.NoError(t, err)
+		return strings.TrimSpace(string(output))
+	}
+	base := commit()
+	fixture.write(t, "nginx/glibc.Dockerfile", []byte("FROM scratch\n"))
+	current := commit()
+	fixture.write(t, "nginx/README.md", []byte("# Notes\n"))
+	docs := commit()
+	for _, scenario := range []struct {
+		name, base, head, source, target string
+	}{
+		{"glibc change", base, current, "push", "nginx"},
+		{"documentation only", current, docs, "push", ""},
+		{"manual pipeline", current, docs, "web", ""},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			command := fixture.command(t, "sh", ".gitlab/ci/render-package-pipeline.sh")
+			command.Env = append(command.Env,
+				"CI_SERVER_FQDN=gitlab.example.com", "CI_PROJECT_PATH=example/project", "CI_COMMIT_REF_NAME=main",
+				"CI_COMMIT_BRANCH=main", "CI_DEFAULT_BRANCH=main", "CI_COMMIT_TAG=",
+				"CI_PIPELINE_SOURCE="+scenario.source, "CI_COMMIT_BEFORE_SHA="+scenario.base, "CI_COMMIT_SHA="+scenario.head)
+			stdout, err := command.CombinedOutput()
+			require.NoError(t, err, "%s", stdout)
+			var pipeline struct {
+				Include []struct {
+					Inputs struct {
+						Target string `yaml:"target"`
+					} `yaml:"inputs"`
+				} `yaml:"include"`
+				NoAffected struct {
+					Script []string `yaml:"script"`
+				} `yaml:"no-affected-packages"`
+			}
+			require.NoError(t, yaml.Unmarshal(stdout, &pipeline))
+			switch {
+			case scenario.source == "web":
+				require.Greater(t, len(pipeline.Include), 1)
+			case scenario.target != "":
+				require.Len(t, pipeline.Include, 1)
+				require.Equal(t, scenario.target, pipeline.Include[0].Inputs.Target)
+			default:
+				require.Empty(t, pipeline.Include)
+				require.Equal(t, []string{`echo "No affected packages."`}, pipeline.NoAffected.Script)
 			}
 		})
 	}

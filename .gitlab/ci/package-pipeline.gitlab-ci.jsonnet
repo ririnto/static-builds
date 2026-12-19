@@ -1,4 +1,4 @@
-function(release_tag='')
+function(release_tag='', previous_manifest=null, changed_paths='')
   local metadata = import '../../metadata.json';
   local branch = std.extVar('branch');
   local targetFilter = std.extVar('target');
@@ -8,14 +8,31 @@ function(release_tag='')
     then '-beta'
     else '';
 
+  local changed = [path for path in std.split(changed_paths, '\u0000') if path != '' && !std.endsWith(path, '.md')];
+  local sharedFiles = ['.dockerignore', '.goreleaser.yaml', 'Taskfile.yaml', 'compose.yaml', 'go.mod', 'go.sum', 'templates/static-release.yml'];
+  local sharedDirectories = ['cmd/', 'internal/', '.github/actions/download-sources/', '.github/actions/setup-buildkit/'];
+  local shared = std.any([
+    std.member(sharedFiles, path) || std.any([std.startsWith(path, dir) for dir in sharedDirectories])
+    for path in changed
+  ]);
   local targets =
-    if targetFilter != ''
-    then [targetFilter]
-    else std.objectFields(metadata);
+    if targetFilter != '' then [targetFilter]
+    else [
+      t
+      for t in std.objectFields(metadata)
+      if previous_manifest == null || shared || std.get(previous_manifest, t) != metadata[t] ||
+         std.any([std.startsWith(path, t + '/') for path in changed])
+    ];
 
   assert release_tag == '' || targetFilter != '' : 'release tags require one target';
   std.manifestYamlDoc(
-    { stages: ['build', 'release'], include: [
+    if std.length(targets) == 0 then {
+      'no-affected-packages': {
+        image: 'alpine',
+        rules: [{ 'if': '$CI_PIPELINE_SOURCE == "parent_pipeline"' }],
+        script: ['echo "No affected packages."'],
+      },
+    } else { stages: ['build', 'release'], include: [
       {
         component: std.extVar('component_ref'),
         inputs:
