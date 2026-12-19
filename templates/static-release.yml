@@ -29,6 +29,7 @@ spec:
     APK_CACHE_DIR: .cache/apk
     TARGET_INPUT: "$[[ inputs.target ]]"
     TAG: "$[[ inputs.package_name ]]"
+    RELEASE_TAG: "$[[ inputs.release_tag ]]"
     GORELEASER_CURRENT_TAG: "$[[ inputs.package_name ]]"
     HOME: /home/user
     USER: user
@@ -59,6 +60,39 @@ spec:
       su-exec user go tool task goreleaser -- "$TARGET_INPUT" release --clean --verbose --timeout=6h --snapshot --skip=publish,validate
       mv "$packages/"* dist/packages/
       rmdir "$packages"
+    - |-
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        if [ "$CI_COMMIT_TAG" != "$RELEASE_TAG" ] || [ "$TAG" != "$RELEASE_TAG" ]; then
+          echo "The pipeline tag does not match the release package." >&2
+          exit 1
+        fi
+        ref="refs/tags/$RELEASE_TAG"
+        if ! refs=$(su-exec user git ls-remote --exit-code origin "$ref" "$ref^{}"); then
+          echo "Could not read the release tag from origin." >&2
+          exit 1
+        fi
+        if ! printf '%s\n' "$refs" | awk -v ref="$ref" -v expected="$CI_COMMIT_SHA" '
+          $2 == ref { direct = $1 }
+          $2 == ref "^{}" { peeled = $1 }
+          END { exit (expected == "" || expected != (peeled != "" ? peeled : direct)) }'; then
+          echo "The release tag no longer points to the build commit." >&2
+          exit 1
+        fi
+        packages=$(su-exec user mktemp -d)
+        trap 'rm -rf "$packages"' EXIT
+        RELEASE_ARCHIVE="$packages/$TARGET_INPUT-$TAG.tgz"
+        RELEASE_MUSL_ARCHIVE="$packages/$TARGET_INPUT-$TAG-musl.tgz"
+        export RELEASE_ARCHIVE RELEASE_MUSL_ARCHIVE
+        for archive in "$RELEASE_ARCHIVE" "$RELEASE_MUSL_ARCHIVE"; do
+          su-exec user go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/${archive##*/}"
+          cp "dist/packages/${archive##*/}" "dist/packages/${archive##*/}.sha256" "$packages/"
+        done
+        result=0
+        GORELEASER_FORCE_TOKEN=gitlab GITLAB_TOKEN="$CI_JOB_TOKEN" su-exec user go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate || result=$?
+        mkdir -p dist/packages
+        cp "$packages/"* dist/packages/
+        exit "$result"
+      fi
   artifacts:
     paths:
       - "dist/$[[ inputs.target ]]/"
@@ -68,37 +102,3 @@ spec:
       - "dist/packages/$[[ inputs.target ]]-$[[ inputs.package_name ]]-musl.tgz"
       - "dist/packages/$[[ inputs.target ]]-$[[ inputs.package_name ]]-musl.tgz.sha256"
     when: always
-
-"gitlab-static-release-$[[ inputs.target ]]":
-  stage: release
-  image: golang:alpine
-  cache:
-    key: "apk-golang-alpine-$[[ inputs.target ]]-${CI_RUNNER_ID}"
-    paths:
-      - "$APK_CACHE_DIR/*.apk"
-  needs:
-    - job: "gitlab-static-package-$[[ inputs.target ]]"
-      artifacts: true
-  rules:
-    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG == "$[[ inputs.release_tag ]]"'
-    - when: never
-  variables:
-    APK_CACHE_DIR: .cache/apk
-    TARGET_INPUT: "$[[ inputs.target ]]"
-    GORELEASER_FORCE_TOKEN: gitlab
-    GORELEASER_CURRENT_TAG: "$[[ inputs.release_tag ]]"
-    TAG: "$[[ inputs.release_tag ]]"
-  before_script:
-    - mkdir -p "$APK_CACHE_DIR"
-    - apk --cache-dir "$CI_PROJECT_DIR/$APK_CACHE_DIR" add --update-cache ca-certificates git
-  script:
-    - |-
-      packages="$(mktemp -d)"
-      RELEASE_ARCHIVE="$packages/$TARGET_INPUT-$TAG.tgz"
-      RELEASE_MUSL_ARCHIVE="$packages/$TARGET_INPUT-$TAG-musl.tgz"
-      export RELEASE_ARCHIVE RELEASE_MUSL_ARCHIVE
-      go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/$TARGET_INPUT-$TAG.tgz"
-      go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/$TARGET_INPUT-$TAG-musl.tgz"
-      cp "dist/packages/$TARGET_INPUT-$TAG.tgz" "$RELEASE_ARCHIVE"
-      cp "dist/packages/$TARGET_INPUT-$TAG-musl.tgz" "$RELEASE_MUSL_ARCHIVE"
-    - GITLAB_TOKEN="$CI_JOB_TOKEN" go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate

@@ -796,7 +796,8 @@ The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [
   Branch packages stay in CI and carry `-beta` on every branch except `main`.
   Optional build failures leave the parent status unchanged.
 - **Open merge requests** receive only the branch pipeline for each push because the workflow excludes separate merge request pipelines.
-- **Tags** select one target and publish automatically after its build succeeds.
+- **Tags** select one job that builds both libc variants with BuildKit, verifies their archives and publishes with GoReleaser.
+  Publication requires the remote tag to still point to the build commit.
   The trigger mirrors child status, so a failed tag build or publication fails the parent pipeline.
 
 Check CI capacity and [rootless runner permissions](.github/CONTRIBUTING.md#target-builds-and-packaging) if a job cannot start.
