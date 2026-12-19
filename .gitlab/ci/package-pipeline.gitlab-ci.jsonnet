@@ -15,7 +15,7 @@ function(release_tag='')
 
   assert release_tag == '' || targetFilter != '' : 'release tags require one target';
   std.manifestYamlDoc(
-    { stages: ['build', 'release'], include: [
+    { stages: ['build'], include: [
       {
         component: std.extVar('component_ref'),
         inputs:

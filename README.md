@@ -746,7 +746,7 @@ Keep publisher credentials out of build steps.
 On both hosts a separate publication job reads the built archives from outside `dist/packages/`.
 It passes the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
-GitHub names new glibc release assets `<upstream-version>.tgz` and `<upstream-version>.tgz.sha256`.
+GitHub and GitLab name new glibc release assets `<upstream-version>.tgz` and `<upstream-version>.tgz.sha256`.
 The corresponding musl assets end in `-musl.tgz` and `-musl.tgz.sha256`.
 Older releases may contain only musl in an unqualified archive.
 This naming change does not rebuild existing releases.
@@ -789,11 +789,13 @@ The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [
   Branch packages stay in CI and carry `-beta` on every branch except `main`.
   Optional build failures leave the parent status unchanged.
 - **Open merge requests** receive only the branch pipeline for each push because the workflow excludes separate merge request pipelines.
-- **Tags** select one target and publish automatically after its build succeeds.
+- **Tags** select one target and run the build, archive verification and publication in one job.
+  Deleting a tag does not build a release.
+  Pushing the same tag again starts a new build on GitLab.
   The trigger mirrors child status, so a failed tag build or publication fails the parent pipeline.
 
 Check CI capacity and [rootless runner permissions](.github/CONTRIBUTING.md#target-builds-and-packaging) if a job cannot start.
 The triggering user needs release access and any required protected-tag permissions.
 Enable package uploads for the project.
-The publisher uses the existing [GitLab job token](https://goreleaser.com/customization/publish/scm/gitlab/) to upload both archives and their checksums to the Generic Package Registry and link them from the release.
+The release job uses the existing [GitLab job token](https://goreleaser.com/customization/publish/scm/gitlab/) to upload both archives and their checksums to the Generic Package Registry and link them from the release.
 For a self-managed instance, check the checkout's origin, `CI_API_V4_URL` and `CI_SERVER_URL` before changing credentials.

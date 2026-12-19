@@ -2,6 +2,11 @@ version: 2
 
 dist: dist/packages
 
+before:
+  hooks:
+    - >-
+      sh -c 'if [ "${PREPARE_RELEASE:-}" = true ]; then exec sh scripts/prepare-release.sh; fi'
+
 builds:
   - skip: true
 
