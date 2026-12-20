@@ -1,4 +1,4 @@
-name: Tooling Validation
+name: Tooling checks
 
 on:
   pull_request:

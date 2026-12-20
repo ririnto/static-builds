@@ -8,7 +8,7 @@ if (
   extra.length > 0
 ) {
   throw new Error(
-    "Usage: select-validation-builds.ts <musl|glibc> <pull_request|workflow_dispatch>"
+    "Usage: select-build-checks.ts <musl|glibc> <pull_request|workflow_dispatch>"
   );
 }
 
@@ -49,10 +49,10 @@ if (event === "pull_request") {
   )
     .split("\0")
     .filter((file) => file.length > 0 && !file.endsWith(".md"));
-  const validationWorkflow =
+  const checkWorkflow =
     variant === "musl"
-      ? ".github/workflows/validate-builds.yml"
-      : ".github/workflows/validate-glibc.yml";
+      ? ".github/workflows/check-builds.yml"
+      : ".github/workflows/check-glibc.yml";
   const sharedFiles = new Set([
     ".dockerignore",
     ".goreleaser.yaml",
@@ -70,7 +70,7 @@ if (event === "pull_request") {
   if (
     !changed.some(
       (file) =>
-        file === validationWorkflow ||
+        file === checkWorkflow ||
         sharedFiles.has(file) ||
         sharedDirectories.some((directory) => file.startsWith(directory))
     )

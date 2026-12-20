@@ -215,5 +215,5 @@ Both verification stages in the [Dockerfile](musl.Dockerfile) check executable p
 The CentOS stage also checks that the ELF type is `EXEC` or `DYN`.
 Both stages run [`nginx -V`](https://nginx.org/en/docs/switches.html) under `strace` to confirm the binary starts and reports its version, compiler, and configure parameters.
 
-Run `pnpm check` from the repository root as described in [Contributor validation](../.github/CONTRIBUTING.md#contributor-validation).
+Run `pnpm check` from the repository root as described in [Contributor checks](../.github/CONTRIBUTING.md#contributor-checks).
 These checks do not establish runtime healthcheck acceptance.

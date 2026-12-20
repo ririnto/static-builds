@@ -23,7 +23,7 @@ fi
 set -- -S --ext-str "branch=$branch" --ext-str "target=$target" \
   --ext-str "component_ref=$CI_SERVER_FQDN/$CI_PROJECT_PATH/static-release@$CI_COMMIT_REF_NAME" \
   --tla-str "release_tag=$tag" --tla-str "runner_tag=${GITLAB_PACKAGE_RUNNER_TAG:-}"
-if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+if [ -n "$base" ] && ! git cat-file -e "$base^{commit}"; then
   if ! git fetch --no-tags origin "$base" >&2; then
     echo "The previous commit is unavailable. Offering all package builds." >&2
     base=
@@ -32,7 +32,8 @@ fi
 if [ -n "$base" ]; then
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
-  if git cat-file -e "$base:metadata.json" 2>/dev/null; then
+  old_manifest=$(git ls-tree "$base" -- metadata.json)
+  if [ -n "$old_manifest" ]; then
     git show "$base:metadata.json" >"$scratch/manifest.json"
   else
     echo '{}' >"$scratch/manifest.json"

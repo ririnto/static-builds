@@ -86,7 +86,7 @@ const releaseNumber = (pin: string, kind: string) => {
   };
 };
 
-const validateUpgrade = (
+const checkUpgrade = (
   old: string,
   next: string,
   lane: string,
@@ -176,7 +176,7 @@ const readPlan = (file: string) => {
   const release = https(member(evidence, "release"));
   const artifacts = uniqueStrings(evidence.artifacts, "artifact").map(https);
   const targets = uniqueStrings(plan.targets, "target").toSorted();
-  validateUpgrade(old, next, lane, kind);
+  checkUpgrade(old, next, lane, kind);
   return {
     kind,
     key,

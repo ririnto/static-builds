@@ -35,7 +35,7 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Resolve and validate release target
+      - name: Resolve and check the release target
         id: resolve
         run: |-
           if [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" == */* ]]; then

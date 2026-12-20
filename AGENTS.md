@@ -13,7 +13,7 @@
 ## Tooling decisions
 
 - Keep contributor checks independent of target builds and runtime verification harnesses.
-- Preserve complete contributor validation in both commit and push hooks, including failure propagation.
+- Preserve complete contributor checks in both commit and push hooks, including failure propagation.
 - Use existing verification entrypoints rather than adding a test framework.
 - Do not duplicate upstream tool behavior in repository-owned checks or test assertions.
 - Keep custom Go commands limited to source download and manifest queries.
@@ -79,7 +79,7 @@
 
 ## Verification and delivery
 
-- Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation, validation, and delivery.
+- Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation, checks, and delivery.
 - Complete applicable checks before starting dependent work.
 - Reproduce failures through the affected production entrypoint and fix their causes.
 - Inspect exported binaries and archive members when changing build or packaging behavior.
