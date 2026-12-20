@@ -14,7 +14,7 @@ catalog:
   oxlint: ^1.97.0
   oxlint-tsgolint: ^7.0.2009
   pele: ^1.13.0
-  typescript: ^7.0.2
+  typescript: ^7.1.2
   ultracite: ^8.3.2
   yaml: ^2.9.1
 
