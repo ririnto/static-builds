@@ -17,7 +17,7 @@ import (
 )
 
 func verifyArchive(archive string, files []string) (err error) {
-	expected := make(map[string]bool, len(files))
+	expected := make(map[string]struct{}, len(files))
 	for _, file := range files {
 		if file == "." || !fs.ValidPath(file) {
 			return fmt.Errorf("%q: invalid release metadata path %q", archive, file)
@@ -25,7 +25,7 @@ func verifyArchive(archive string, files []string) (err error) {
 		if _, exists := expected[file]; exists {
 			return fmt.Errorf("%q: duplicate release metadata member %q", archive, file)
 		}
-		expected[file] = false
+		expected[file] = struct{}{}
 	}
 
 	checksum, err := readReleaseChecksum(archive + ".sha256")
@@ -40,7 +40,7 @@ func verifyArchive(archive string, files []string) (err error) {
 
 	digest := sha256.New()
 	compressed := bufio.NewReader(io.TeeReader(file, digest))
-	contentsErr := verifyArchiveContents(compressed, expected)
+	seen, contentsErr := verifyArchiveContents(compressed, expected)
 	if _, err := io.Copy(io.Discard, compressed); err != nil {
 		return fmt.Errorf("read archive %q: %w", archive, err)
 	}
@@ -52,7 +52,7 @@ func verifyArchive(archive string, files []string) (err error) {
 	}
 
 	for _, name := range files {
-		if !expected[name] {
+		if _, exists := seen[name]; !exists {
 			return fmt.Errorf("%q: missing archive member %q", archive, name)
 		}
 	}
@@ -102,66 +102,69 @@ func openRegularReleaseFile(path string) (*os.File, error) {
 	return file, nil
 }
 
-func verifyArchiveContents(compressed *bufio.Reader, expected map[string]bool) (err error) {
+func verifyArchiveContents(compressed *bufio.Reader, expected map[string]struct{}) (seen map[string]struct{}, err error) {
 	decoded, err := gzip.NewReader(compressed)
 	if err != nil {
-		return fmt.Errorf("read gzip header: %w", err)
+		return nil, fmt.Errorf("read gzip header: %w", err)
 	}
 	defer func() { err = errors.Join(err, decoded.Close()) }()
 	decoded.Multistream(false)
 
-	if err := verifyTarMembers(decoded, expected); err != nil {
-		return err
+	seen, err = verifyTarMembers(decoded, expected)
+	if err != nil {
+		return nil, err
 	}
 	var probe [1]byte
 	if _, err := io.ReadFull(decoded, probe[:]); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return fmt.Errorf("read gzip trailer: %w", err)
+			return nil, fmt.Errorf("read gzip trailer: %w", err)
 		}
-		return errors.New("unexpected data after tar end marker")
+		return nil, errors.New("unexpected data after tar end marker")
 	}
 	if _, err := compressed.Peek(1); !errors.Is(err, io.EOF) {
 		if err != nil {
-			return fmt.Errorf("read after gzip stream: %w", err)
+			return nil, fmt.Errorf("read after gzip stream: %w", err)
 		}
-		return errors.New("unexpected data after gzip stream")
+		return nil, errors.New("unexpected data after gzip stream")
 	}
-	return nil
+	return seen, nil
 }
 
-func verifyTarMembers(decoded io.Reader, expected map[string]bool) error {
+func verifyTarMembers(decoded io.Reader, expected map[string]struct{}) (map[string]struct{}, error) {
 	const blockSize = 512
 	remaining := &io.LimitedReader{R: decoded, N: math.MaxInt64}
 	members := tar.NewReader(remaining)
+	seen := make(map[string]struct{}, len(expected))
 	var padding int64
 	for {
 		before := remaining.N
 		header, err := members.Next()
 		if errors.Is(err, io.EOF) {
 			if before-remaining.N != padding+2*blockSize {
-				return errors.New("invalid tar end marker")
+				return nil, errors.New("invalid tar end marker")
 			}
-			return nil
+			return seen, nil
 		}
 		if err != nil {
-			return fmt.Errorf("read tar header: %w", err)
+			return nil, fmt.Errorf("read tar header: %w", err)
 		}
 		if header.Typeflag != tar.TypeReg || header.Linkname != "" {
-			return fmt.Errorf("archive member %q must be a regular file", header.Name)
+			return nil, fmt.Errorf("archive member %q must be a regular file", header.Name)
 		}
 		for key := range header.PAXRecords {
 			if strings.HasPrefix(key, "GNU.sparse.") {
-				return fmt.Errorf("archive member %q must be a regular file", header.Name)
+				return nil, fmt.Errorf("archive member %q must be a regular file", header.Name)
 			}
 		}
-		if seen, exists := expected[header.Name]; !exists {
-			return fmt.Errorf("unexpected archive member %q", header.Name)
-		} else if seen {
-			return fmt.Errorf("duplicate archive member %q", header.Name)
+		if _, exists := expected[header.Name]; !exists {
+			return nil, fmt.Errorf("unexpected archive member %q", header.Name)
 		}
-		expected[header.Name] = true
+		if _, exists := seen[header.Name]; exists {
+			return nil, fmt.Errorf("duplicate archive member %q", header.Name)
+		}
+		seen[header.Name] = struct{}{}
 		if _, err := io.Copy(io.Discard, members); err != nil {
-			return fmt.Errorf("read archive member %q: %w", header.Name, err)
+			return nil, fmt.Errorf("read archive member %q: %w", header.Name, err)
 		}
 		padding = (blockSize - header.Size%blockSize) % blockSize
 	}

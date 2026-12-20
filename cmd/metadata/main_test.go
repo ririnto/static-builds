@@ -71,6 +71,7 @@ func TestManifestQueries(t *testing.T) {
 		const filename = "nginx-local.tgz"
 		const healthcheck = "nginx-healthcheck-local.tgz"
 		valid := releaseArchive(t, "bin/tool", "LICENSE")
+		incomplete := releaseArchive(t, "bin/tool")
 		for _, test := range []struct {
 			name, target, filename, metadata, checksum, wantError string
 			omitChecksum                                          bool
@@ -78,6 +79,7 @@ func TestManifestQueries(t *testing.T) {
 			args                                                  []string
 		}{
 			{name: "valid archive", target: "nginx", filename: filename, payload: valid},
+			{name: "reordered members", target: "nginx", filename: filename, payload: releaseArchive(t, "LICENSE", "bin/tool")},
 			{name: "version archive", target: "nginx", filename: "1.30.7.tgz", payload: valid},
 			{name: "shared version archive", target: "nginx-healthcheck", filename: "1.30.7.tgz", payload: valid},
 			{name: "wrong version", target: "nginx", filename: "1.30.8.tgz", payload: valid, wantError: "expected archive"},
@@ -85,13 +87,16 @@ func TestManifestQueries(t *testing.T) {
 			{name: "missing archive", target: "nginx", filename: filename, wantError: filename},
 			{name: "missing sidecar", target: "nginx", filename: filename, payload: valid, omitChecksum: true, wantError: ".sha256"},
 			{name: "checksum mismatch", target: "nginx", filename: filename, payload: valid, checksum: fmt.Sprintf("%064x", 0), wantError: "checksum mismatch"},
+			{name: "checksum mismatch precedes content errors", target: "nginx", filename: filename, payload: []byte("corrupt archive"), checksum: fmt.Sprintf("%064x", 0), wantError: "checksum mismatch"},
 			{name: "extra newline", target: "nginx", filename: filename, payload: valid, checksum: fmt.Sprintf("%x\n", sha256.Sum256(valid)), wantError: "invalid checksum"},
 			{name: "corrupt archive", target: "nginx", filename: filename, payload: []byte("corrupt archive"), wantError: "gzip header"},
 			{name: "truncated gzip", target: "nginx", filename: filename, payload: valid[:len(valid)-1], wantError: "gzip"},
 			{name: "second stream", target: "nginx", filename: filename, payload: bytes.Repeat(valid, 2), wantError: "unexpected data"},
 			{name: "duplicate member", target: "nginx", filename: filename, payload: releaseArchive(t, "bin/tool", "bin/tool", "LICENSE"), wantError: "duplicate archive member"},
 			{name: "unexpected member", target: "nginx", filename: filename, payload: releaseArchive(t, "bin/tool", "LICENSE", "extra.txt"), wantError: "unexpected archive member"},
-			{name: "missing member", target: "nginx", filename: filename, payload: releaseArchive(t, "bin/tool"), wantError: "missing archive member"},
+			{name: "missing member", target: "nginx", filename: filename, payload: incomplete, wantError: `missing archive member "LICENSE"`},
+			{name: "first missing member follows metadata order", target: "nginx", filename: filename, payload: releaseArchive(t), wantError: `missing archive member "bin/tool"`},
+			{name: "trailing data precedes missing member", target: "nginx", filename: filename, payload: append(bytes.Clone(incomplete), 0), wantError: "unexpected data after gzip stream"},
 			{name: "wrong target", target: "nginx", filename: healthcheck, payload: valid, wantError: "belongs to target"},
 			{name: "ambiguous target", target: "nginx", filename: filename, metadata: `{"nginx":{},"nginx":{}}`, payload: valid, wantError: "ambiguous target"},
 			{name: "duplicate metadata", target: "nginx", filename: filename, metadata: `{"nginx":{"release_files":["bin/tool","LICENSE","LICENSE"]}}`, payload: valid, wantError: "duplicate release metadata"},
