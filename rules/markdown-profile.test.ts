@@ -15,6 +15,7 @@ import { main as markdownlintCli2 } from "markdownlint-cli2";
 import { lint } from "markdownlint/sync";
 
 import noBoxDrawing from "./no-box-drawing.ts";
+import noRelativeSkillLinks from "./no-relative-skill-links.ts";
 import proseFormat from "./prose-format.ts";
 
 await test("reports the first box character and accepts an ASCII tree", () => {
@@ -108,6 +109,56 @@ await suite("docs/no-em-dash", { concurrency: 2 }, () => {
       strictEqual(status, expectedLines.length === 0 ? 0 : 1, stderr);
     });
   }
+});
+
+await test("reports visible relative skill links with their source ranges", () => {
+  const markdown = [
+    "\u{1F600} [inline](<./guide/SKILL.md>)",
+    "",
+    "[first][ref] [ignored](./example.md) [second](./SKILL.md#details)",
+    "",
+    "[ref]: ./guide/SKILL.md?source=ref",
+    "",
+    "[encoded](./guide/%53KILL%2emd) [encoded slash](./guide%2FSKILL.md)",
+    String.raw`[escaped](./guide/SKILL\.md) \[literal](./SKILL.md)`,
+    "",
+    'Quoted "[guide](./SKILL.md)" then [visible](./SKILL.md).',
+    "[continued](<./guide/SKILL.md>)",
+    "",
+    "> [quotation](./SKILL.md)",
+    "",
+    "> [!NOTE]",
+    "> See [alert](./guide/SKILL.md).",
+    ">",
+    "> > [nested quotation](./SKILL.md)",
+    "",
+    "`[inline code](./SKILL.md)`",
+    "",
+    "```md",
+    "[fenced code](./SKILL.md)",
+    "```",
+    "",
+    "[absolute](/guide/SKILL.md) [URL](https://example.org/SKILL.md)",
+    ""
+  ].join("\n");
+  const rule = "docs/no-relative-skill-links";
+  const { markdown: errors = [] } = lint({
+    config: { default: false, [rule]: true },
+    customRules: [noRelativeSkillLinks],
+    strings: { markdown }
+  });
+  deepStrictEqual(
+    errors.map(({ errorRange, lineNumber }) => [lineNumber, errorRange]),
+    [
+      [1, [13, 18]],
+      [3, [47, 18]],
+      [5, [8, 27]],
+      [7, [11, 20]],
+      [10, [45, 10]],
+      [11, [13, 18]],
+      [16, [15, 16]]
+    ]
+  );
 });
 
 await test("reports sentence and clause joins without rewriting Markdown", () => {
