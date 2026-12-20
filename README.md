@@ -743,7 +743,7 @@ The nginx archives contain only the binary.
 See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/README.md) guides for the configuration supplied by their images.
 
 On GitHub, one release job builds, verifies and publishes the packages.
-On GitLab, a separate publication job consumes the built packages.
+On GitLab, one job per tag builds, verifies and publishes both packages.
 Both paths keep the built archives outside `dist/packages/` during publication.
 Both paths pass the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
