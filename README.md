@@ -689,10 +689,12 @@ This includes matching tags with a slash, although the tag-push workflow does no
 If GitHub cannot supply the tags, the workflow fails before publication.
 
 The workflow queues jobs by target and version, then checks again before building and before publishing.
-GoReleaser targets the build commit when it creates the automatic tag.
-An external tag created after the final check can point to a different commit.
-If publication creates the tag but fails to upload assets, inspect the release before recovering it with a packaging revision.
+The publisher claims the canonical tag at the build commit before uploading assets.
+A concurrent claim of that tag prevents a second automatic publication.
+An external actor can still change tags during publication.
+If publication creates the tag but fails to upload assets, inspect the release before recovering it.
 Check both the release and image before recovering a partial publication.
+Run `gh workflow run release-from-tag.yml --ref <tag>` to rebuild and publish from an existing tag whose commit contains the dispatch workflow.
 
 ### Creating a Release from a Tag
 
@@ -742,8 +744,8 @@ For example, [Node Exporter](node-exporter/README.md) includes its license and n
 The nginx archives contain only the binary.
 See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/README.md) guides for the configuration supplied by their images.
 
-On GitHub, one release job builds, verifies and publishes the packages.
-On GitLab, a separate publication job consumes the built packages.
+On GitHub and GitLab, separate build and publication jobs handle the packages.
+The publication jobs verify the archives before uploading them.
 Both paths keep the built archives outside `dist/packages/` during publication.
 Both paths pass the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
@@ -770,7 +772,7 @@ Glibc jobs upload OCI images and unqualified snapshot packages.
 
 On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds both libc variants with separate caches, scans their exported files with Trivy and uploads both packages with their checksums.
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
-For an eligible tag, the same release job signs in to GHCR with `--password-stdin` and uses Crane to publish the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+For an eligible tag, a separate image publication job signs in to GHCR with `--password-stdin` and uses Crane to publish the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
 Crane pushes the built image archive without requiring a Docker daemon.
 If only one publication fails, check both destinations before choosing a recovery.
 The automatic main workflow skips a version once its tag exists.
@@ -787,15 +789,17 @@ For application logs, the [Apache HTTPd package](apache-httpd/README.md) include
 Set the project's [custom CI/CD configuration path](https://docs.gitlab.com/ci/pipelines/settings/#specify-a-custom-cicd-configuration-file) to [.gitlab-ci.yaml](.gitlab-ci.yaml).
 Keep [templates/static-release.yml](templates/static-release.yml) under its current name for [component discovery](https://docs.gitlab.com/ci/components/).
 The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [generator](.gitlab/ci/package-pipeline.gitlab-ci.jsonnet) renders the child pipeline.
+Set `GITLAB_PACKAGE_RUNNER_TAG` to route build jobs to a compatible runner when needed.
 
 - **Branch builds** start a child pipeline after `go tool task check:go` passes.
   A branch push offers manual jobs only for affected targets.
+  If the previous commit cannot be recovered, it offers all targets as manual jobs.
   Changes to either libc Dockerfile select that target because its job packages both variants.
   A manual pipeline still offers every target.
   Branch packages stay in CI and carry `-beta` on every branch except `main`.
   Optional build failures leave the parent status unchanged.
 - **Open merge requests** receive only the branch pipeline for each push because the workflow excludes separate merge request pipelines.
-- **Tags** select one job that builds both libc variants with BuildKit, verifies their archives and publishes with GoReleaser.
+- **Tags** select a build job for both libc variants and a publication job that verifies their archives and publishes with GoReleaser.
   Publication requires the remote tag to still point to the build commit.
   The trigger mirrors child status, so a failed tag build or publication fails the parent pipeline.
 

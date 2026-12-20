@@ -5,6 +5,9 @@ inputs:
   target:
     description: Limit selection to this manifest target
     required: false
+  tag:
+    description: Require this canonical tag for the selected target
+    required: false
 
 outputs:
   matrix:
@@ -27,10 +30,13 @@ runs:
       shell: bash
       env:
         TARGET_INPUT: ${{ inputs.target }}
+        TAG_INPUT: ${{ inputs.tag }}
       run: |-
         git ls-remote --refs --tags origin >"$RUNNER_TEMP/release-tags"
         set -- "$RUNNER_TEMP/release-tags"
-        if [ -n "$TARGET_INPUT" ]; then
+        if [ -n "$TAG_INPUT" ]; then
+          set -- "$@" "$TARGET_INPUT" "$TAG_INPUT"
+        elif [ -n "$TARGET_INPUT" ]; then
           set -- "$@" "$TARGET_INPUT"
         fi
         matrix=$(node .github/scripts/select-releases.ts "$@")

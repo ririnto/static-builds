@@ -72,7 +72,8 @@ For a [nonpublishing snapshot](../README.md#build-and-package-without-publishing
 Preserve earlier packages before the next snapshot clears `dist/packages/`.
 
 The [GitHub setup action](actions/setup-buildkit/action.yml) installs missing native tools without changing runner security controls.
-The [GitLab component](../templates/static-release.yml) needs unprivileged user namespaces, subordinate UID and GID ranges and rootless mounts.
+The build job in the [GitLab component](../templates/static-release.yml) needs unprivileged user namespaces, subordinate UID and GID ranges and rootless mounts.
+Use a Docker executor with GitLab Runner 17.5 or later and support for `FF_GIT_URLS_WITHOUT_TOKENS`.
 If the runner denies a mapping, check that the configured range is available for the non-root build user.
 The container masks `/proc`, so the GitLab job uses `--oci-worker-no-process-sandbox` and build processes share the daemon's process namespace.
 Compose retains the process sandbox.

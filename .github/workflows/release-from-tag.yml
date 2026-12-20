@@ -1,6 +1,7 @@
 name: Release From Tag
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - "nginx-upstream-healthcheck-*"
@@ -16,7 +17,7 @@ on:
 
 jobs:
   resolve-target:
-    if: ${{ github.event.created && !github.event.deleted }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,6 +27,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@v7
@@ -35,6 +38,10 @@ jobs:
       - name: Resolve and validate release target
         id: resolve
         run: |-
+          if [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" == */* ]]; then
+            echo "::error::Run this workflow on an existing release tag without slashes."
+            exit 1
+          fi
           target=$(go tool task manifest -- get-target-from-tag "$GITHUB_REF_NAME")
           version=$(go tool task manifest -- get-official-version "$target")
           echo "target=$target" >>"$GITHUB_OUTPUT"
