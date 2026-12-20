@@ -1,17 +1,14 @@
 name: Select Releases
-description: Find manifest versions that still need published GitHub release packages
+description: Find manifest versions without matching remote tags
 
 inputs:
   target:
     description: Limit selection to this manifest target
     required: false
-  tag:
-    description: Check the automatic tag still points to the build commit if it exists
-    required: false
 
 outputs:
   matrix:
-    description: Matrix of targets that still need releases
+    description: Matrix of targets whose manifest versions have no matching remote tag
     value: ${{ steps.select.outputs.matrix }}
   needed:
     description: Whether the selection contains any targets
@@ -25,38 +22,19 @@ runs:
       with:
         node-version-file: package.json
 
-    - name: Fetch release metadata
-      shell: bash
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |-
-        gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | @json' >"$RUNNER_TEMP/releases.jsonl"
-
-    - name: Select versions missing published packages
+    - name: Select versions without matching remote tags
       id: select
       shell: bash
       env:
         TARGET_INPUT: ${{ inputs.target }}
-        RELEASE_TAG: ${{ inputs.tag }}
       run: |-
-        set -- "$RUNNER_TEMP/releases.jsonl"
+        git ls-remote --refs --tags origin >"$RUNNER_TEMP/release-tags"
+        set -- "$RUNNER_TEMP/release-tags"
         if [ -n "$TARGET_INPUT" ]; then
           set -- "$@" "$TARGET_INPUT"
         fi
         matrix=$(node .github/scripts/select-releases.ts "$@")
         needed=$(echo "$matrix" | jq -r '.include | length > 0')
-        if [ "$needed" = true ] && [ -n "$RELEASE_TAG" ]; then
-          tag_ref="refs/tags/$RELEASE_TAG"
-          refs=$(git ls-remote origin "$tag_ref" "$tag_ref^{}")
-          commit=$(echo "$refs" | awk -v ref="$tag_ref" '
-            $2 == ref { direct = $1 }
-            $2 == ref "^{}" { peeled = $1 }
-            END { print (peeled != "" ? peeled : direct) }')
-          if [ -n "$commit" ] && [ "$commit" != "$GITHUB_SHA" ]; then
-            echo "::error::Release tag $RELEASE_TAG points to $commit instead of build commit $GITHUB_SHA"
-            exit 1
-          fi
-        fi
         echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
         echo "needed=$needed" >>"$GITHUB_OUTPUT"
         echo "Release matrix: $matrix"

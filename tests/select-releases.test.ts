@@ -45,38 +45,28 @@ const cli = (input: string, ...arguments_: string[]) => {
       )
     )
   );
-  const releases = path.join(directory.path, "releases.jsonl");
-  writeFileSync(releases, input);
-  return spawnSync(process.execPath, [script, releases, ...arguments_], {
+  const refs = path.join(directory.path, "tag-refs");
+  writeFileSync(refs, input);
+  return spawnSync(process.execPath, [script, refs, ...arguments_], {
     encoding: "utf-8"
   });
 };
 
-const asset = (name: string, state = "uploaded", size = 200) => ({
-  name,
-  size,
-  state
-});
-const release = (
-  tag: string,
-  assets: ReturnType<typeof asset>[],
-  draft = false,
-  body?: string | null
-) => JSON.stringify({ assets, body, draft, tag_name: tag });
+const tagRef = (tag: string) => `${"a".repeat(40)}\trefs/tags/${tag}\n`;
 
 const candidate = (target: keyof typeof entries) => {
   const { tag_prefix: prefix, version } = entries[target];
   return { tag: `${prefix}-${version}`, target, version };
 };
 
-const select = (releases: string[], ...arguments_: string[]) => {
-  const result = cli(releases.join("\n"), ...arguments_);
+const select = (tags: string[], ...arguments_: string[]) => {
+  const result = cli(tags.map(tagRef).join(""), ...arguments_);
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout) as unknown;
 };
 
-await test("selects every manifest target when there are no published releases", () => {
+await test("selects every manifest target when there are no remote tags", () => {
   assert.deepEqual(select([]), {
     include: [
       candidate("dnsmasq"),
@@ -88,125 +78,59 @@ await test("selects every manifest target when there are no published releases",
 });
 
 await test("matches historical revisions and isolates overlapping nginx prefixes", () => {
-  const legacy = "nginx-resty-upstream-healthcheck-1.30.7.12";
-  const dnsmasq = "dnsmasq-2.93.3";
   assert.deepEqual(
     select([
-      release(legacy, [asset(`${legacy}.tar.gz`)]),
-      release(dnsmasq, [asset(`${dnsmasq}.tgz`)]),
-      release("nginx-1.30.70-1", [asset("nginx-1.30.70-1.tgz")]),
-      release("nginx-1.30.7.1-1", [asset("nginx-1.30.7.1-1.tgz")])
+      "nginx-resty-upstream-healthcheck-1.30.7.12",
+      "dnsmasq-2.93.3",
+      "nginx-1.30.70-1",
+      "nginx-1.30.7.1-1"
     ]),
     { include: [candidate("nginx"), candidate("node-exporter")] }
   );
 });
 
-await test("canonical and former automatic tags represent the same upstream version", () => {
+await test("a remote tag alone excludes its upstream version", () => {
   const canonical = "node-exporter-1.13.1";
   const historical = `${canonical}-main-${"a".repeat(40)}`;
-  const complete = [canonical, historical].map((tag) => {
-    const archive = `node-exporter-${tag}.tgz`;
-    return release(tag, [asset(archive), asset(`${archive}.sha256`)]);
-  });
-  for (const existing of [[complete[0]], [complete[1]], complete]) {
-    assert.deepEqual(select(existing, "node-exporter"), { include: [] });
+  for (const tag of [
+    canonical,
+    historical,
+    `${canonical}-libc-1`,
+    `${canonical}-test/revision`
+  ]) {
+    assert.deepEqual(select([tag], "node-exporter"), { include: [] });
   }
 });
 
-await test("only a published archive and checksum pair completes a current release", () => {
-  const currentTag = "nginx-1.30.7-0.2.7-1";
-  const archive = `nginx-${currentTag}.tgz`;
-  const checksum = `${archive}.sha256`;
-  const ready = [asset(archive), asset(checksum)];
-  for (const releases of [
-    [release(currentTag, [])],
-    [release(currentTag, ready, true)],
-    [release(currentTag, [asset(archive)])],
-    [release(currentTag, [asset(checksum)])],
-    [release(currentTag, [asset(archive, "starter"), asset(checksum)])],
-    [release(currentTag, [asset(archive, "uploaded", 0), asset(checksum)])],
-    [release(currentTag, [asset("other.tgz"), asset("other.tgz.sha256")])]
-  ]) {
-    assert.deepEqual(select(releases, "nginx"), {
-      include: [candidate("nginx")]
-    });
-  }
-  assert.deepEqual(select([release(currentTag, ready)], "nginx"), {
-    include: []
-  });
-});
-
-await test("version-only assets require a matching checksum and belong to their release target", () => {
-  const tag = "nginx-1.30.7-1";
-  const archive = "1.30.7.tgz";
-  const historical = `nginx-${tag}.tgz`;
-  for (const assets of [
-    [asset(archive)],
-    [asset(`${archive}.sha256`)],
-    [asset(archive), asset(`${historical}.sha256`)],
-    [asset(historical), asset(`${archive}.sha256`)],
-    [asset(archive, "starter"), asset(`${archive}.sha256`)]
-  ]) {
-    assert.deepEqual(select([release(tag, assets)], "nginx"), {
-      include: [candidate("nginx")]
-    });
-  }
-  assert.deepEqual(
-    select([release(tag, [asset(archive), asset(`${archive}.sha256`)])]),
-    {
-      include: [
-        candidate("dnsmasq"),
-        candidate("nginx-upstream-healthcheck"),
-        candidate("node-exporter")
-      ]
-    }
-  );
-});
-
-await test("keeps historical releases complete but requires both pairs for dual-format releases", () => {
-  const tag = "nginx-1.30.7";
-  const revision = `${tag}-libc-1`;
-  const body = "<!-- static-builds:dual-libc-v1 -->\n\nRelease notes";
-  const glibc = [asset("1.30.7.tgz"), asset("1.30.7.tgz.sha256")];
-  const musl = [asset("1.30.7-musl.tgz"), asset("1.30.7-musl.tgz.sha256")];
-  const ready = { include: [] };
-  const incomplete = { include: [candidate("nginx")] };
-  assert.deepEqual(select([release(tag, glibc, false, null)], "nginx"), ready);
-  assert.deepEqual(
-    select([release(tag, [...glibc, ...musl], false, body)], "nginx"),
-    ready
-  );
-  assert.deepEqual(
-    select([release(revision, [...glibc, ...musl], false, null)], "nginx"),
-    ready
-  );
-  for (const partial of [
-    release(tag, glibc, false, body),
-    release(tag, musl, false, body),
-    release(tag, [...glibc, musl[0]], false, body),
-    release(tag, [...glibc, musl[1]], false, null),
-    release(tag, [...glibc, asset("1.30.7-musl.tgz", "starter")], false, null),
-    release(revision, glibc, false, null),
-    release(revision, [...glibc, ...musl], true, body)
-  ]) {
-    assert.deepEqual(select([partial], "nginx"), incomplete);
-  }
+await test("keeps a target eligible when only other prefixes and versions have tags", () => {
   assert.deepEqual(
     select(
-      [release(tag, glibc, false, null), release(revision, glibc, false, body)],
+      [
+        "nginx-upstream-healthcheck-1.30.7",
+        "nginx-1.30.6",
+        "nginx-1.30.70",
+        "nginx-1.30.7.1-1",
+        "nginx-1.30.7.post",
+        "nginx-1.30.7-",
+        "experimental/nginx-1.30.7"
+      ],
       "nginx"
     ),
-    ready
+    { include: [candidate("nginx")] }
   );
 });
 
-await test("fails without publishing a partial release matrix when the lookup response is invalid", () => {
-  for (const payload of [
-    "indeterminate",
-    JSON.stringify({ message: "API rate limit exceeded" }),
-    JSON.stringify({ assets: [{}], draft: false, tag_name: "nginx-1.30.7-1" })
+await test("fails without a partial matrix when the remote tag listing is malformed", () => {
+  for (const line of [
+    "indeterminate\n",
+    "invalid-oid\trefs/tags/nginx-1.30.7\n",
+    `${"a".repeat(40)}\trefs/heads/main\n`,
+    tagRef(""),
+    tagRef("nginx-1.30.7^{}"),
+    tagRef("nginx-1.30.7\tunexpected"),
+    "\n"
   ]) {
-    const result = cli(`${release("dnsmasq-2.93", [])}\n${payload}`);
+    const result = cli(tagRef("dnsmasq-2.93") + line);
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.equal(result.stdout, "");
