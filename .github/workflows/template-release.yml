@@ -85,11 +85,16 @@ jobs:
           TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
         run: |-
-          if [[ "$TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
-            echo "reference=ghcr.io/${GITHUB_REPOSITORY,,}/$TARGET_INPUT:$TAG" >>"$GITHUB_OUTPUT"
-          else
-            echo "::notice::Skipping container publication because the release tag is not a valid container tag."
+          if [ "${#TAG}" -le 128 ]; then
+            case "$TAG" in
+              "" | [!a-zA-Z0-9_]* | *[!a-zA-Z0-9_.-]*) ;;
+              *)
+                echo "reference=ghcr.io/${GITHUB_REPOSITORY,,}/$TARGET_INPUT:$TAG" >>"$GITHUB_OUTPUT"
+                exit
+                ;;
+            esac
           fi
+          echo "::notice::Skipping container publication because the release tag is not a valid container tag."
 
       - name: Build and package musl
         env:
@@ -113,7 +118,7 @@ jobs:
           IMAGE: ${{ steps.image.outputs.reference }}
         run: |-
           image_options=()
-          if [[ -n "$IMAGE" ]]; then
+          if [ -n "$IMAGE" ]; then
             image_options+=(
               --output "type=docker,name=$IMAGE,dest=$RUNNER_TEMP/image.tar"
               --opt "label:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
