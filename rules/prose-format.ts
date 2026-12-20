@@ -19,25 +19,44 @@ const literalInlines = new Set([
 ]);
 
 const maskLiteral = (
-  lines: Map<number, string>,
+  line: string,
   literal: MicromarkToken,
+  lineNumber: number
+): string => {
+  const start = lineNumber === literal.startLine ? literal.startColumn - 1 : 0;
+  const end =
+    lineNumber === literal.endLine ? literal.endColumn - 1 : line.length;
+  return `${line.slice(0, start)}${"x".repeat(end - start)}${line.slice(end)}`;
+};
+
+const collectProseLines = (
+  token: MicromarkToken,
   source: readonly string[]
-): void => {
-  for (
-    let lineNumber = literal.startLine;
-    lineNumber <= literal.endLine;
-    lineNumber += 1
-  ) {
-    const line = lines.get(lineNumber) ?? source[lineNumber - 1] ?? "";
-    const start =
-      lineNumber === literal.startLine ? literal.startColumn - 1 : 0;
-    const end =
-      lineNumber === literal.endLine ? literal.endColumn - 1 : line.length;
-    lines.set(
-      lineNumber,
-      `${line.slice(0, start)}${"x".repeat(end - start)}${line.slice(end)}`
-    );
+): ReadonlyMap<number, string> => {
+  const lines = new Map<number, string>();
+  const inline = [...token.children];
+  for (let child = inline.pop(); child !== undefined; child = inline.pop()) {
+    if (child.type === "data") {
+      lines.set(
+        child.startLine,
+        lines.get(child.startLine) ?? source[child.startLine - 1] ?? ""
+      );
+    } else if (literalInlines.has(child.type)) {
+      for (
+        let lineNumber = child.startLine;
+        lineNumber <= child.endLine;
+        lineNumber += 1
+      ) {
+        const line = lines.get(lineNumber) ?? source[lineNumber - 1] ?? "";
+        lines.set(lineNumber, maskLiteral(line, child, lineNumber));
+      }
+    } else {
+      for (const descendant of child.children) {
+        inline.push(descendant);
+      }
+    }
   }
+  return lines;
 };
 
 /**
@@ -53,29 +72,10 @@ export default {
       token = pending.pop()
     ) {
       if (proseContainers.has(token.type)) {
-        const lines = new Map<number, string>();
-        const inline = [...token.children];
-        for (
-          let child = inline.pop();
-          child !== undefined;
-          child = inline.pop()
-        ) {
-          if (child.type === "data") {
-            lines.set(
-              child.startLine,
-              lines.get(child.startLine) ??
-                params.lines[child.startLine - 1] ??
-                ""
-            );
-          } else if (literalInlines.has(child.type)) {
-            maskLiteral(lines, child, params.lines);
-          } else {
-            for (const descendant of child.children) {
-              inline.push(descendant);
-            }
-          }
-        }
-        for (const [lineNumber, source] of lines) {
+        for (const [lineNumber, source] of collectProseLines(
+          token,
+          params.lines
+        )) {
           const line = source.slice(
             lineNumber === token.startLine ? token.startColumn - 1 : 0,
             lineNumber === token.endLine ? token.endColumn - 1 : undefined
