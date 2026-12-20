@@ -82,7 +82,8 @@ spec:
         trap 'rm -rf "$packages"' EXIT
         RELEASE_ARCHIVE="$packages/$TARGET_INPUT-$TAG.tgz"
         RELEASE_MUSL_ARCHIVE="$packages/$TARGET_INPUT-$TAG-musl.tgz"
-        export RELEASE_ARCHIVE RELEASE_MUSL_ARCHIVE
+        RELEASE_VERSION=$(su-exec user go tool task manifest -- get-official-version "$TARGET_INPUT")
+        export RELEASE_ARCHIVE RELEASE_MUSL_ARCHIVE RELEASE_VERSION
         for archive in "$RELEASE_ARCHIVE" "$RELEASE_MUSL_ARCHIVE"; do
           su-exec user go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/${archive##*/}"
           cp "dist/packages/${archive##*/}" "dist/packages/${archive##*/}.sha256" "$packages/"
