@@ -82,6 +82,7 @@ jobs:
         id: image
         if: ${{ inputs.upload_release }}
         env:
+          LC_ALL: C
           TAG: ${{ inputs.tag }}
           TARGET_INPUT: ${{ inputs.target }}
         run: |-
