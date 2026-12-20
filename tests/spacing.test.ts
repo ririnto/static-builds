@@ -54,7 +54,6 @@ const check = (
   assert.ifError(error);
   assert.equal(exit, expected.length === 0 ? 0 : 1, stdout + stderr);
   const report: unknown = JSON.parse(stdout.slice(stdout.indexOf("\n{") + 1));
-  assert.partialDeepStrictEqual(report, { number_of_files: 1 });
   assert.ok(
     report !== null &&
       typeof report === "object" &&

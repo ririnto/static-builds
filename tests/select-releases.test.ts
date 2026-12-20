@@ -120,6 +120,19 @@ await test("keeps a target eligible when only other prefixes and versions have t
   );
 });
 
+await test("rejects a requested tag that differs from the target's canonical tag", () => {
+  for (const tags of [[], ["nginx-1.30.7"]]) {
+    const result = cli(tags.map(tagRef).join(""), "nginx", "nginx-1.30.6");
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Expected canonical tag/u);
+    assert.equal(result.stdout, "");
+  }
+  assert.deepEqual(select([], "nginx", "nginx-1.30.7"), {
+    include: [candidate("nginx")]
+  });
+});
+
 await test("fails without a partial matrix when the remote tag listing is malformed", () => {
   for (const line of [
     "indeterminate\n",

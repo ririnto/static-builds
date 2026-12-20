@@ -1,25 +1,29 @@
-name: glibc Build Validation
+name: musl build checks
 
 on:
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   matrix:
-    name: Select glibc builds
+    name: Select affected musl builds
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -31,67 +35,68 @@ jobs:
 
       - name: Select target and architecture pairs
         id: matrix
-        shell: bash
         run: |-
-          matrix=$(node .github/scripts/select-validation-builds.ts glibc "$GITHUB_EVENT_NAME")
+          matrix=$(node .github/scripts/select-build-checks.ts musl "$GITHUB_EVENT_NAME")
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
 
   build:
-    name: Build ${{ matrix.target }} with glibc (${{ matrix.arch }})
+    name: Build ${{ matrix.target }} (${{ matrix.arch }})
     needs: matrix
     if: ${{ fromJSON(needs.matrix.outputs.matrix).include[0] != null }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     env:
-      BUILDKIT_PLATFORM: linux/${{ matrix.arch }}
-      BUILD_TARGET: ${{ matrix.target }}
       TAG: pr-${{ github.event.pull_request.number }}-${{ matrix.arch }}
       GORELEASER_CURRENT_TAG: pr-${{ github.event.pull_request.number }}-${{ matrix.arch }}
-      CACHE_SCOPE: validation-glibc-${{ matrix.target }}-${{ matrix.arch }}
+      BUILDKIT_PLATFORM: linux/${{ matrix.arch }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@v7
+      - name: Set up Go
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - uses: ./.github/actions/setup-buildkit
-      - uses: crazy-max/ghaction-github-runtime@v4
+      - name: Set up rootless BuildKit
+        uses: ./.github/actions/setup-buildkit
+
+      - name: Expose GitHub cache runtime
+        uses: crazy-max/ghaction-github-runtime@v4
 
       - name: Download target sources
         uses: ./.github/actions/download-sources
         with:
           target: ${{ matrix.target }}
 
-      - name: Build and verify glibc image
-        shell: bash
+      - name: Build target
         run: |-
-          go tool task build:glibc -- "$BUILD_TARGET" \
-            --output "type=oci,dest=$RUNNER_TEMP/glibc.oci.tar" \
-            --output "type=local,dest=dist/$BUILD_TARGET" \
-            --import-cache "type=gha,scope=$CACHE_SCOPE" \
-            --export-cache "type=gha,scope=$CACHE_SCOPE,mode=max"
+          go tool task build:musl -- "${{ matrix.target }}" \
+            --output "type=local,dest=dist/${{ matrix.target }}" \
+            --import-cache "type=gha,scope=check-${{ matrix.target }}-${{ matrix.arch }}" \
+            --export-cache "type=gha,scope=check-${{ matrix.target }}-${{ matrix.arch }},mode=max"
 
       - name: Package without publishing
+        env:
+          BUILD_LIBC: musl
+          BUILD_TARGET: ${{ matrix.target }}
         run: |-
           go tool task goreleaser -- "$BUILD_TARGET" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
-          go tool task manifest -- verify-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG.tgz"
+          go tool task manifest -- verify-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG-musl.tgz"
 
-      - name: Upload glibc image and package
+      - name: Upload release package
         uses: actions/upload-artifact@v7
         with:
-          name: glibc-${{ matrix.target }}-${{ matrix.arch }}
+          name: check-${{ matrix.target }}-${{ matrix.arch }}
           path: |-
-            ${{ runner.temp }}/glibc.oci.tar
-            dist/packages/${{ matrix.target }}-${{ env.TAG }}.tgz
-            dist/packages/${{ matrix.target }}-${{ env.TAG }}.tgz.sha256
+            dist/packages/${{ matrix.target }}-${{ env.TAG }}-musl.tgz
+            dist/packages/${{ matrix.target }}-${{ env.TAG }}-musl.tgz.sha256
           if-no-files-found: error
           retention-days: 7

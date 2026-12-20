@@ -107,41 +107,61 @@ func TestGitLabPackagesAffectedTargets(t *testing.T) {
 	current := commit()
 	fixture.write(t, "nginx/README.md", []byte("# Notes\n"))
 	docs := commit()
+	mustRunFixtureCommand(t, fixture.command(t, "git", "remote", "add", "origin", fixture.root))
 	for _, scenario := range []struct {
-		name, base, head, source, target string
+		name, base, head, source, target, runner string
+		allTargets                               bool
 	}{
-		{"glibc change", base, current, "push", "nginx"},
-		{"documentation only", current, docs, "push", ""},
-		{"manual pipeline", current, docs, "web", ""},
+		{name: "glibc change", base: base, head: current, source: "push", target: "nginx", runner: "rootless-amd64"},
+		{name: "documentation only", base: current, head: docs, source: "push"},
+		{name: "manual pipeline", base: current, head: docs, source: "web", allTargets: true},
+		{name: "missing force-push base", base: strings.Repeat("1", 40), head: docs, source: "push", allTargets: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			command := fixture.command(t, "sh", ".gitlab/ci/render-package-pipeline.sh")
 			command.Env = append(command.Env,
 				"CI_SERVER_FQDN=gitlab.example.com", "CI_PROJECT_PATH=example/project", "CI_COMMIT_REF_NAME=main",
 				"CI_COMMIT_BRANCH=main", "CI_DEFAULT_BRANCH=main", "CI_COMMIT_TAG=",
-				"CI_PIPELINE_SOURCE="+scenario.source, "CI_COMMIT_BEFORE_SHA="+scenario.base, "CI_COMMIT_SHA="+scenario.head)
-			stdout, err := command.CombinedOutput()
+				"CI_PIPELINE_SOURCE="+scenario.source, "CI_COMMIT_BEFORE_SHA="+scenario.base, "CI_COMMIT_SHA="+scenario.head,
+				"GITLAB_PACKAGE_RUNNER_TAG="+scenario.runner)
+			stdout, err := command.Output()
 			require.NoError(t, err, "%s", stdout)
 			var pipeline struct {
 				Include []struct {
 					Inputs struct {
-						Target string `yaml:"target"`
+						Target     string   `yaml:"target"`
+						Policy     string   `yaml:"run_policy"`
+						ReleaseTag string   `yaml:"release_tag"`
+						RunnerTags []string `yaml:"runner_tags"`
 					} `yaml:"inputs"`
 				} `yaml:"include"`
-				NoAffected struct {
+				NoAffected *struct {
 					Script []string `yaml:"script"`
 				} `yaml:"no-affected-packages"`
 			}
 			require.NoError(t, yaml.Unmarshal(stdout, &pipeline))
+			for _, item := range pipeline.Include {
+				require.Equal(t, "manual", item.Inputs.Policy)
+				require.Empty(t, item.Inputs.ReleaseTag)
+				if scenario.runner == "" {
+					require.Empty(t, item.Inputs.RunnerTags)
+				} else {
+					require.Equal(t, []string{scenario.runner}, item.Inputs.RunnerTags)
+				}
+			}
 			switch {
-			case scenario.source == "web":
-				require.Greater(t, len(pipeline.Include), 1)
+			case scenario.allTargets:
+				manifest, err := metadata.Load("../metadata.json")
+				require.NoError(t, err)
+				require.Len(t, pipeline.Include, len(manifest.Targets))
 			case scenario.target != "":
 				require.Len(t, pipeline.Include, 1)
 				require.Equal(t, scenario.target, pipeline.Include[0].Inputs.Target)
 			default:
 				require.Empty(t, pipeline.Include)
-				require.Equal(t, []string{`echo "No affected packages."`}, pipeline.NoAffected.Script)
+				require.NotNil(t, pipeline.NoAffected)
+				require.NotEmpty(t, pipeline.NoAffected.Script)
+				mustRunFixtureCommand(t, fixture.command(t, "sh", "-ec", strings.Join(pipeline.NoAffected.Script, "\n")))
 			}
 		})
 	}
@@ -149,23 +169,73 @@ func TestGitLabPackagesAffectedTargets(t *testing.T) {
 
 func TestGitLabPackagePublication(t *testing.T) {
 	t.Parallel()
-	const name = "gitlab-static-package-$[[ inputs.target ]]"
-	var job map[string]struct{ Script []string }
+	const build = "gitlab-static-package-$[[ inputs.target ]]"
+	const publish = "gitlab-static-publish-$[[ inputs.target ]]"
+	var job map[string]struct {
+		Needs []struct {
+			Job       string
+			Artifacts bool
+		}
+		Rules     []map[string]string
+		Script    []string
+		Variables map[string]string
+	}
 	source, err := os.Open("../templates/static-release.yml")
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, source.Close()) })
 	decoder := yaml.NewDecoder(source)
 	require.NoError(t, decoder.Decode(new(any)))
 	require.NoError(t, decoder.Decode(&job))
-	require.Len(t, job, 1)
-	script := job[name].Script
-	require.NotEmpty(t, script)
+	require.Equal(t, "true", job[build].Variables["FF_GIT_URLS_WITHOUT_TOKENS"])
+	require.Equal(t, "clone", job[publish].Variables["GIT_STRATEGY"])
+	require.Equal(t, []map[string]string{{"if": "$CI_COMMIT_TAG"}}, job[publish].Rules)
+	require.Len(t, job[publish].Needs, 1)
+	require.Equal(t, build, job[publish].Needs[0].Job)
+	require.True(t, job[publish].Needs[0].Artifacts)
+
+	t.Run("build receives no publishing credentials", func(t *testing.T) {
+		fixture := newTaskFixture(t)
+		mustRunFixtureCommand(t, fixture.command(t, "git", "remote", "add", "origin", "https://gitlab-ci-token:fixture@gitlab.example.com/example/project.git"))
+		fixture.write(t, "bin/su-exec", []byte("#!/bin/sh\nshift\nexec \"$@\"\n"))
+		fixture.write(t, "bin/go", []byte(`#!/bin/sh
+set -e
+test -z "${CI_JOB_TOKEN+x}${CI_BUILD_TOKEN+x}${CI_REGISTRY_PASSWORD+x}${CI_DEPENDENCY_PROXY_PASSWORD+x}${CI_REPOSITORY_URL+x}${GITLAB_TOKEN+x}"
+test "$(git remote get-url origin)" = "$CI_PROJECT_URL.git"
+case "$3" in
+  download) ;;
+  build|build:musl) mkdir -p "dist/$TARGET_INPUT" ;;
+  goreleaser)
+    test "$6" = release
+    case " $* " in *' --snapshot '*) ;; *) exit 92 ;; esac
+    case " $* " in *' --skip=publish,validate '*) ;; *) exit 92 ;; esac
+    mkdir -p dist/packages
+    case "${BUILD_LIBC:-glibc}" in
+      musl) suffix=-musl ;;
+      glibc) suffix= ;;
+      *) exit 93 ;;
+    esac
+    touch "dist/packages/$TARGET_INPUT-$TAG$suffix.tgz" "dist/packages/$TARGET_INPUT-$TAG$suffix.tgz.sha256"
+    ;;
+  *) exit 94 ;;
+esac
+`))
+		for _, binary := range []string{"su-exec", "go"} {
+			require.NoError(t, os.Chmod(filepath.Join(fixture.root, "bin", binary), 0700))
+		}
+		command := fixture.command(t, "sh", "-ec", strings.Join(job[build].Script, "\n"))
+		command.Env = append(command.Env, "PATH="+filepath.Join(fixture.root, "bin")+":"+os.Getenv("PATH"),
+			"CI_PROJECT_URL=https://gitlab.example.com/example/project", "TARGET_INPUT=nginx", "TAG=nginx-1",
+			"CI_JOB_TOKEN=fixture", "CI_BUILD_TOKEN=fixture", "CI_REGISTRY_PASSWORD=fixture", "CI_DEPENDENCY_PROXY_PASSWORD=fixture",
+			"CI_REPOSITORY_URL=https://gitlab-ci-token:fixture@gitlab.example.com/example/project.git", "GITLAB_TOKEN=fixture")
+		mustRunFixtureCommand(t, command)
+		require.FileExists(t, filepath.Join(fixture.root, "dist/packages/nginx-nginx-1.tgz"))
+		require.FileExists(t, filepath.Join(fixture.root, "dist/packages/nginx-nginx-1-musl.tgz"))
+	})
 
 	for _, row := range []struct {
 		name, ciTag, componentTag, publishExit, diagnostic string
 		annotated, stale, publish, brokenArchive           bool
 	}{
-		{name: "branch"},
 		{name: "different tag", ciTag: "other", componentTag: "nginx-1", diagnostic: "does not match"},
 		{name: "missing ref", ciTag: "nginx-1", componentTag: "nginx-1", diagnostic: "release tag"},
 		{name: "stale ref", ciTag: "nginx-1", componentTag: "nginx-1", stale: true, diagnostic: "no longer points"},
@@ -176,8 +246,6 @@ func TestGitLabPackagePublication(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			fixture := newTaskFixture(t)
 			mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "Base"))
-			old, err := fixture.command(t, "git", "rev-parse", "HEAD").Output()
-			require.NoError(t, err)
 			mustRunFixtureCommand(t, fixture.command(t, "git", "remote", "add", "origin", fixture.root))
 			if row.publish || row.stale || row.brokenArchive {
 				args := []string{"-c", "user.name=Test", "-c", "user.email=test@example.com", "tag"}
@@ -191,9 +259,7 @@ func TestGitLabPackagePublication(t *testing.T) {
 			}
 			head, err := fixture.command(t, "git", "rev-parse", "HEAD").Output()
 			require.NoError(t, err)
-			require.Equal(t, row.stale, string(old) != string(head))
 
-			fixture.write(t, "bin/su-exec", []byte("#!/bin/sh\nshift\nexec \"$@\"\n"))
 			fixture.write(t, "bin/go", []byte(`#!/bin/sh
 case "$3" in
   manifest)
@@ -201,7 +267,7 @@ case "$3" in
       echo 1.30.9
       exit 0
     fi
-    test -z "${GITLAB_TOKEN:-}" && test -f "$7" || exit 91
+    test -z "${GITLAB_TOKEN:-}" && test -f "$7" && test -f "$7.sha256" || { echo "$7.sha256" >&2; exit 91; }
     echo "$7" >> verified
     ;;
   goreleaser)
@@ -215,9 +281,7 @@ case "$3" in
   *) exit 94 ;;
 esac
 `))
-			for _, binary := range []string{"su-exec", "go"} {
-				require.NoError(t, os.Chmod(filepath.Join(fixture.root, "bin", binary), 0700))
-			}
+			require.NoError(t, os.Chmod(filepath.Join(fixture.root, "bin/go"), 0700))
 			files := []string{"nginx-nginx-1.tgz", "nginx-nginx-1.tgz.sha256", "nginx-nginx-1-musl.tgz", "nginx-nginx-1-musl.tgz.sha256"}
 			if row.brokenArchive {
 				files = files[:len(files)-1]
@@ -226,7 +290,7 @@ esac
 				fixture.write(t, "dist/packages/"+filename, []byte(filename))
 			}
 
-			command := fixture.command(t, "sh", "-ec", script[len(script)-1])
+			command := fixture.command(t, "sh", "-ec", strings.Join(job[publish].Script, "\n"))
 			command.Env = append(command.Env, "PATH="+filepath.Join(fixture.root, "bin")+":"+os.Getenv("PATH"),
 				"GITLAB_TOKEN=", "CI_JOB_TOKEN=test-token", "TAG=nginx-1", "TARGET_INPUT=nginx",
 				"CI_COMMIT_TAG="+row.ciTag, "RELEASE_TAG="+row.componentTag,
@@ -250,11 +314,11 @@ esac
 				require.Equal(t, "dist/packages/nginx-nginx-1.tgz\ndist/packages/nginx-nginx-1-musl.tgz\n", string(probes))
 			} else {
 				require.NoFileExists(t, filepath.Join(fixture.root, "publisher"))
-			}
-			for _, filename := range files {
-				content, err := os.ReadFile(filepath.Join(fixture.root, "dist/packages", filename))
-				require.NoError(t, err)
-				require.Equal(t, filename, string(content))
+				for _, filename := range files {
+					content, err := os.ReadFile(filepath.Join(fixture.root, "dist/packages", filename))
+					require.NoError(t, err)
+					require.Equal(t, filename, string(content))
+				}
 			}
 		})
 	}

@@ -120,7 +120,7 @@ go tool task manifest -- verify-release haproxy dist/packages/haproxy-haproxy-lo
 Inspect the exported binaries, archive members, and checksum against the target contract using the local outputs or CI artifacts.
 Use a separate checkout or preserve each snapshot before the next local build because packaging clears `dist/packages`.
 
-Record each dependency's old and new values, lane, upstream support and release evidence, affected targets, and validation results.
+Record each dependency's old and new values, lane, upstream support and release evidence, affected targets, and check results.
 Distinguish fresh passes, reused evidence, failures, and checks that did not run.
 Report required targets or platforms with missing build evidence or artifacts as unverified.
 Do not create tags or publish releases as part of dependency verification.

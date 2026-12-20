@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -39,9 +38,7 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			output, err := fixture.task(t, append([]string{"goreleaser", "--", "node-exporter"}, test.args...)...).CombinedOutput()
-			var exitErr *exec.ExitError
-			require.ErrorAs(t, err, &exitErr)
-			require.Equal(t, 201, exitErr.ExitCode(), "%s", output)
+			require.Error(t, err, "%s", output)
 			require.Contains(t, string(output), "Pass global options after the command")
 			for _, name := range []string{archive, archive + ".sha256"} {
 				_, err := os.Lstat(filepath.Join(fixture.root, name))

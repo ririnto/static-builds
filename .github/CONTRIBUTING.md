@@ -13,7 +13,7 @@ Run `pnpm check:markdownlint-cli2` with the [repository configuration](../.markd
 Check rendered Markdown, relative links and instruction loading paths.
 Preserve recorded output and verify example commands against their actual entry points.
 
-## Contributor validation
+## Contributor checks
 
 Install the Go version in [go.mod](../go.mod) and the Node.js and pnpm versions in [package.json](../package.json).
 The formal verification check uses the TLC native runtime installed by pnpm.
@@ -32,9 +32,9 @@ Use the [package scripts](../package.json) to isolate a failure.
 `pnpm fix` can rewrite files, including the generated statechart.
 Review the diff and rerun `pnpm check` after any automatic fixes.
 
-- [GitHub validation](workflows/check.yml) runs the contributor checks on pull requests and manual requests, then checks GoReleaser and the BuildKit tools.
+- The GitHub [tooling checks workflow](workflows/check.yml) runs the contributor checks on pull requests and manual requests, then checks GoReleaser and the BuildKit tools.
 - [GitLab](../.gitlab-ci.yaml) runs the [Go-managed checks](../Taskfile.yaml) through `go tool task check:go` before generating the package pipeline.
-- Separate [build validation](workflows/validate-builds.yml) checks snapshots on build-relevant pull requests.
+- The separate [musl build checks](workflows/check-builds.yml) and [glibc build checks](workflows/check-glibc.yml) build snapshots on build-relevant pull requests.
   See [CI behavior](../README.md#ci-behavior) for artifacts and platform coverage.
 
 Run `pnpm check:workflow-input-defaults` to find redundant GitHub Actions inputs.
@@ -72,7 +72,8 @@ For a [nonpublishing snapshot](../README.md#build-and-package-without-publishing
 Preserve earlier packages before the next snapshot clears `dist/packages/`.
 
 The [GitHub setup action](actions/setup-buildkit/action.yml) installs missing native tools without changing runner security controls.
-The [GitLab component](../templates/static-release.yml) needs unprivileged user namespaces, subordinate UID and GID ranges and rootless mounts.
+The build job in the [GitLab component](../templates/static-release.yml) needs unprivileged user namespaces, subordinate UID and GID ranges and rootless mounts.
+Use a Docker executor with GitLab Runner 17.5 or later and support for `FF_GIT_URLS_WITHOUT_TOKENS`.
 If the runner denies a mapping, check that the configured range is available for the non-root build user.
 The container masks `/proc`, so the GitLab job uses `--oci-worker-no-process-sandbox` and build processes share the daemon's process namespace.
 Compose retains the process sandbox.

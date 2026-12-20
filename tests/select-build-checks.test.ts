@@ -6,8 +6,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const selectValidationBuilds = (changedFile: string) => {
-  using directory = mkdtempDisposableSync(path.join(tmpdir(), "validation-"));
+const selectBuildChecks = (changedFile: string) => {
+  using directory = mkdtempDisposableSync(path.join(tmpdir(), "build-checks-"));
   const cwd = directory.path;
   const gitLocalVariables = execFileSync(
     "git",
@@ -43,7 +43,7 @@ const selectValidationBuilds = (changedFile: string) => {
   git("add", changedFile);
   commit("Change build input");
   const script = fileURLToPath(
-    new URL("../.github/scripts/select-validation-builds.ts", import.meta.url)
+    new URL("../.github/scripts/select-build-checks.ts", import.meta.url)
   );
   const select = (variant: "glibc" | "musl") =>
     JSON.parse(
@@ -67,49 +67,43 @@ const allBuilds = {
   include: [...nginxBuilds.include, { arch: "amd64", target: "vector" }]
 };
 
-await test("a Compose-only change validates both libc variants without enabling Vector arm64", () => {
-  assert.deepEqual(selectValidationBuilds("compose.yaml"), {
+await test("a Compose-only change selects both libc variants and omits Vector arm64", () => {
+  assert.deepEqual(selectBuildChecks("compose.yaml"), {
     glibc: allBuilds,
     musl: allBuilds
   });
 });
 
-await test("a glibc validation workflow change selects every glibc target", () => {
-  assert.deepEqual(
-    selectValidationBuilds(".github/workflows/validate-glibc.yml"),
-    {
-      glibc: allBuilds,
-      musl: noBuilds
-    }
-  );
+await test("a glibc build check workflow change selects every glibc target", () => {
+  assert.deepEqual(selectBuildChecks(".github/workflows/check-glibc.yml"), {
+    glibc: allBuilds,
+    musl: noBuilds
+  });
 });
 
-await test("a musl validation workflow change selects every musl target", () => {
-  assert.deepEqual(
-    selectValidationBuilds(".github/workflows/validate-builds.yml"),
-    {
-      glibc: noBuilds,
-      musl: allBuilds
-    }
-  );
+await test("a musl build check workflow change selects every musl target", () => {
+  assert.deepEqual(selectBuildChecks(".github/workflows/check-builds.yml"), {
+    glibc: noBuilds,
+    musl: allBuilds
+  });
 });
 
-await test("a glibc Dockerfile change validates only its glibc target", () => {
-  assert.deepEqual(selectValidationBuilds("nginx/glibc.Dockerfile"), {
+await test("a glibc Dockerfile change selects only its glibc target", () => {
+  assert.deepEqual(selectBuildChecks("nginx/glibc.Dockerfile"), {
     glibc: nginxBuilds,
     musl: noBuilds
   });
 });
 
-await test("a musl Dockerfile change validates only its musl target", () => {
-  assert.deepEqual(selectValidationBuilds("nginx/musl.Dockerfile"), {
+await test("a musl Dockerfile change selects only its musl target", () => {
+  assert.deepEqual(selectBuildChecks("nginx/musl.Dockerfile"), {
     glibc: noBuilds,
     musl: nginxBuilds
   });
 });
 
 await test("a target README change skips both libc variants", () => {
-  assert.deepEqual(selectValidationBuilds("nginx/README.md"), {
+  assert.deepEqual(selectBuildChecks("nginx/README.md"), {
     glibc: noBuilds,
     musl: noBuilds
   });

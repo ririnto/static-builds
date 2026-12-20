@@ -16,7 +16,7 @@ For deployment, compare the image's runtime files with the smaller selection in 
   Use this route on macOS and Windows.
 - **Native Linux** requires a non-root account, the Go version in [go.mod](go.mod), `rootlesskit`, `runc`, subordinate UID and GID mappings, and permission to create unprivileged user namespaces.
   Go manages the BuildKit client and daemon.
-- **Contributor checks** require the [development tools](.github/CONTRIBUTING.md#contributor-validation).
+- **Contributor checks** require the [development tools](.github/CONTRIBUTING.md#contributor-checks).
   You can run them without building a target.
 
 Allow access to upstream source hosts, image registries and the package or language repositories used by the target.
@@ -200,7 +200,7 @@ See the [state machines](.github/state-machines.md) for lock ownership, failure 
 
 ## Contributing
 
-Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style, validation, commits, issues and pull requests.
+Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation style, checks, commits, issues and pull requests.
 
 ## glibc variants
 
@@ -220,7 +220,7 @@ go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
 The verifier rejects ELF files that need a dynamic loader or shared libraries.
 For glibc binaries, it also checks the GNU ABI against the kernel baseline in [metadata.json](metadata.json).
 A CentOS 7 container exercises its user space on the host kernel.
-[glibc Build Validation](.github/workflows/validate-glibc.yml) uploads OCI image archives without publishing them.
+The [glibc build checks](.github/workflows/check-glibc.yml) upload OCI image archives without publishing them.
 
 ## Developer Guide
 
@@ -331,7 +331,7 @@ Use each guide to check its builder, packaged files and runtime requirements bef
 
 Docker Desktop의 동일한 arm64 Linux 커널에서 정적 바이너리의 ELF와 배포판별 시작을 확인했다.
 별도 커널, 별도 하드웨어, 장시간 서비스 실행, 네트워크 질의 및 GitHub 호스티드 러너 실행은 검증 범위 밖이다.
-릴리스 빌드는 기본적으로 `linux/amd64`를 사용하며 Build Validation은 amd64와 arm64에서 각 아키텍처의 스냅샷을 빌드한다. [Build Validation](.github/workflows/validate-builds.yml) · [GitHub 호스티드 러너](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+릴리스 빌드는 기본적으로 `linux/amd64`를 사용하며 musl build checks는 amd64와 arm64에서 각 아키텍처의 스냅샷을 빌드한다. [musl build checks](.github/workflows/check-builds.yml) · [GitHub 호스티드 러너](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
 2026-10-12 UTC에 `linux/amd64` 정적 대상 아홉 개의 빌드와 패키지 파일 목록을 확인했다.
 새로 내보낸 nginx-upstream-healthcheck 바이너리는 독립 실행 스위트를 통과했고 수명 주기 회귀 검사 24건도 통과했다.
@@ -644,7 +644,7 @@ docker run --rm --name static-builds-271-glibc-nss-recheck --pull=missing --plat
 
 ### Contributor checks
 
-Run `pnpm check` from the repository root after setting up [contributor validation](.github/CONTRIBUTING.md#contributor-validation).
+Run `pnpm check` from the repository root after setting up [contributor checks](.github/CONTRIBUTING.md#contributor-checks).
 Dockerfile verification checks linking with `readelf`, startup with `strace` and the relevant module, plugin or feature listings.
 Neither check establishes runtime acceptance of the custom healthcheck module.
 
@@ -669,7 +669,7 @@ prefix=$(go tool task manifest -- get-tag-prefix nginx) &&
   go tool task manifest -- get-target-from-tag "$prefix-$version-0.2.7-1"
 ```
 
-The last command validates the proposed tag without creating it.
+The last command checks the proposed tag without creating it.
 Use the exact version named by `version_env_var` and a nonempty suffix for a packaging revision.
 The suffix can contain dots and dashes.
 For example, the command above uses the suffix `0.2.7-1`.
@@ -689,10 +689,12 @@ This includes matching tags with a slash, although the tag-push workflow does no
 If GitHub cannot supply the tags, the workflow fails before publication.
 
 The workflow queues jobs by target and version, then checks again before building and before publishing.
-GoReleaser targets the build commit when it creates the automatic tag.
-An external tag created after the final check can point to a different commit.
-If publication creates the tag but fails to upload assets, inspect the release before recovering it with a packaging revision.
+The publisher claims the canonical tag at the build commit before uploading assets.
+A concurrent claim of that tag prevents a second automatic publication.
+An external actor can still change tags during publication.
+If publication creates the tag but fails to upload assets, inspect the release before recovering it.
 Check both the release and image before recovering a partial publication.
+Run `gh workflow run release-from-tag.yml --ref <tag>` to rebuild and publish from an existing tag whose commit contains the dispatch workflow.
 
 ### Creating a Release from a Tag
 
@@ -742,8 +744,8 @@ For example, [Node Exporter](node-exporter/README.md) includes its license and n
 The nginx archives contain only the binary.
 See the [nginx](nginx/README.md) and [healthcheck](nginx-upstream-healthcheck/README.md) guides for the configuration supplied by their images.
 
-On GitHub, one release job builds, verifies and publishes the packages.
-On GitLab, one job per tag builds, verifies and publishes both packages.
+On GitHub and GitLab, separate build and publication jobs handle the packages.
+The publication jobs verify the archives before uploading them.
 Both paths keep the built archives outside `dist/packages/` during publication.
 Both paths pass the glibc archive as `RELEASE_ARCHIVE` and the musl archive as `RELEASE_MUSL_ARCHIVE`.
 The publisher uses `--skip=archive,validate` to recalculate the checksum and [publish the existing package](https://goreleaser.com/customization/publish/scm/) without rebuilding.
@@ -757,12 +759,12 @@ Before retrying, check the existing release because [GoReleaser](.goreleaser.yam
 
 ## CI Behavior
 
-For pull requests, [musl](.github/workflows/validate-builds.yml) and [glibc](.github/workflows/validate-glibc.yml) validation compare the tested merge commit with its base parent and build affected targets on native amd64 and arm64 runners.
+For pull requests, the [musl](.github/workflows/check-builds.yml) and [glibc](.github/workflows/check-glibc.yml) build checks compare the tested merge commit with its base parent and build affected targets on native amd64 and arm64 runners.
 An individual Dockerfile selects its libc variant.
 Changes to other target inputs or to its manifest entry select both.
 Shared build inputs select all current targets that use them.
 An empty selection skips the build jobs.
-Run glibc validation manually to build all targets on the selected ref.
+Run the glibc build checks manually to build all targets on the selected ref.
 Vector runs on amd64 only.
 Each job uses a separate checkout and a target and architecture cache.
 Musl jobs upload suffixed snapshot packages.
@@ -770,7 +772,7 @@ Glibc jobs upload OCI images and unqualified snapshot packages.
 
 On a matching [tag push](.github/workflows/release-from-tag.yml), the [release workflow](.github/workflows/template-release.yml) builds both libc variants with separate caches, scans their exported files with Trivy and uploads both packages with their checksums.
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
-For an eligible tag, the same release job signs in to GHCR with `--password-stdin` and uses Crane to publish the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
+For an eligible tag, a separate image publication job signs in to GHCR with `--password-stdin` and uses Crane to publish the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
 Crane pushes the built image archive without requiring a Docker daemon.
 If only one publication fails, check both destinations before choosing a recovery.
 The automatic main workflow skips a version once its tag exists.
@@ -787,15 +789,17 @@ For application logs, the [Apache HTTPd package](apache-httpd/README.md) include
 Set the project's [custom CI/CD configuration path](https://docs.gitlab.com/ci/pipelines/settings/#specify-a-custom-cicd-configuration-file) to [.gitlab-ci.yaml](.gitlab-ci.yaml).
 Keep [templates/static-release.yml](templates/static-release.yml) under its current name for [component discovery](https://docs.gitlab.com/ci/components/).
 The parent builds the component reference from `CI_COMMIT_REF_NAME` before the [generator](.gitlab/ci/package-pipeline.gitlab-ci.jsonnet) renders the child pipeline.
+Set `GITLAB_PACKAGE_RUNNER_TAG` to route build jobs to a compatible runner when needed.
 
 - **Branch builds** start a child pipeline after `go tool task check:go` passes.
   A branch push offers manual jobs only for affected targets.
+  If the previous commit cannot be recovered, it offers all targets as manual jobs.
   Changes to either libc Dockerfile select that target because its job packages both variants.
   A manual pipeline still offers every target.
   Branch packages stay in CI and carry `-beta` on every branch except `main`.
   Optional build failures leave the parent status unchanged.
 - **Open merge requests** receive only the branch pipeline for each push because the workflow excludes separate merge request pipelines.
-- **Tags** select one job that builds both libc variants with BuildKit, verifies their archives and publishes with GoReleaser.
+- **Tags** select a build job for both libc variants and a publication job that verifies their archives and publishes with GoReleaser.
   Publication requires the remote tag to still point to the build commit.
   The trigger mirrors child status, so a failed tag build or publication fails the parent pipeline.
 

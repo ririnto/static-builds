@@ -10,9 +10,9 @@ interface Candidate {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const [tagList, selected, ...extra] = process.argv.slice(2);
+const [tagList, selected, expectedTag, ...extra] = process.argv.slice(2);
 if (!tagList || extra.length > 0) {
-  throw new Error("Usage: select-releases.ts <tag-refs> [target]");
+  throw new Error("Usage: select-releases.ts <tag-refs> [target [tag]]");
 }
 
 const manifest: unknown = JSON.parse(
@@ -61,6 +61,11 @@ const requested = candidates.filter(
 );
 if (requested.length === 0) {
   throw new Error(`Unknown release target ${selected}`);
+}
+if (expectedTag !== undefined && expectedTag !== requested[0]?.tag) {
+  throw new Error(
+    `Expected canonical tag ${requested[0]?.tag} for ${selected}`
+  );
 }
 
 const tagged = new Set<string>();

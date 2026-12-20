@@ -1,4 +1,4 @@
-function(release_tag='', previous_manifest=null, changed_paths='')
+function(release_tag='', previous_manifest=null, changed_paths='', runner_tag='')
   local metadata = import '../../metadata.json';
   local branch = std.extVar('branch');
   local targetFilter = std.extVar('target');
@@ -17,6 +17,7 @@ function(release_tag='', previous_manifest=null, changed_paths='')
   ]);
   local targets =
     if targetFilter != '' then [targetFilter]
+    else if release_tag != '' then error 'release tags require one target'
     else [
       t
       for t in std.objectFields(metadata)
@@ -24,7 +25,6 @@ function(release_tag='', previous_manifest=null, changed_paths='')
          std.any([std.startsWith(path, t + '/') for path in changed])
     ];
 
-  assert release_tag == '' || targetFilter != '' : 'release tags require one target';
   std.manifestYamlDoc(
     if std.length(targets) == 0 then {
       'no-affected-packages': {
@@ -36,7 +36,7 @@ function(release_tag='', previous_manifest=null, changed_paths='')
       {
         component: std.extVar('component_ref'),
         inputs:
-          { stage: 'build', target: t, package_name: if release_tag != '' then release_tag else '%s-%s%s' % [t, metadata[t].env[metadata[t].version_env_var], versionSuffix], release_tag: release_tag, run_policy: if release_tag != '' then 'on_success' else 'manual' },
+          { stage: 'build', target: t, package_name: if release_tag != '' then release_tag else '%s-%s%s' % [t, metadata[t].env[metadata[t].version_env_var], versionSuffix], release_tag: release_tag, run_policy: if release_tag != '' then 'on_success' else 'manual', runner_tags: if runner_tag == '' then [] else [runner_tag] },
       }
       for t in targets
     ] },

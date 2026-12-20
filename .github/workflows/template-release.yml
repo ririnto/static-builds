@@ -42,15 +42,18 @@ jobs:
         uses: ./.github/actions/select-releases
         with:
           target: ${{ inputs.target }}
+          tag: ${{ inputs.tag }}
 
-  release:
+  build:
     needs: select
     if: ${{ !cancelled() && (!inputs.automatic || needs.select.outputs.needed == 'true') }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      packages: write
-      security-events: write
+      contents: read
+    outputs:
+      image-artifact: ${{ steps.image-artifact.outputs.artifact-id }}
+      package-artifact: ${{ steps.package-artifact.outputs.artifact-id }}
+      sarif-artifact: ${{ steps.sarif-artifact.outputs.artifact-id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -146,10 +149,14 @@ jobs:
           output: "trivy-results.sarif"
           severity: "CRITICAL,HIGH"
 
-      - name: Upload Trivy scan results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4
+      - name: Upload SARIF artifact
+        id: sarif-artifact
+        uses: actions/upload-artifact@v7
         with:
-          sarif_file: "trivy-results.sarif"
+          name: ${{ inputs.target }}-release-sarif
+          path: trivy-results.sarif
+          if-no-files-found: error
+          overwrite: true
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v7
@@ -157,11 +164,13 @@ jobs:
           name: ${{ inputs.target }}-static-build
           path: dist/${{ inputs.target }}
           include-hidden-files: true
+          overwrite: true
 
       - name: Collect release packages
         run: mv "$RUNNER_TEMP"/musl-package/* dist/packages/
 
       - name: Upload release package
+        id: package-artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ inputs.target }}-release-package
@@ -172,12 +181,14 @@ jobs:
             dist/packages/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz.sha256
           include-hidden-files: true
           if-no-files-found: error
+          overwrite: true
 
       - name: Compress container image
         if: ${{ steps.image.outputs.reference != '' }}
         run: gzip -c "$RUNNER_TEMP/image.tar" >"$RUNNER_TEMP/image.tgz"
 
       - name: Upload container image
+        id: image-artifact
         if: ${{ steps.image.outputs.reference != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -185,55 +196,139 @@ jobs:
           path: ${{ runner.temp }}/image.tgz
           compression-level: 0
           if-no-files-found: error
+          overwrite: true
+
+  upload-sarif:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download SARIF artifact
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.sarif-artifact }}
+          path: ${{ runner.temp }}/sarif
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/sarif/trivy-results.sarif
+
+  publish:
+    needs: [build, upload-sarif]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.upload-sarif.result == 'success' && inputs.upload_release }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.upload.outcome == 'success' }}
+    env:
+      TAG: ${{ inputs.tag }}
+      TARGET_INPUT: ${{ inputs.target }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.package-artifact }}
+          path: ${{ runner.temp }}/release-package
+
+      - name: Verify release packages
+        run: |-
+          archive="$RUNNER_TEMP/release-package/$TARGET_INPUT-$TAG"
+          go tool task manifest -- verify-release "$TARGET_INPUT" "$archive.tgz"
+          go tool task manifest -- verify-release "$TARGET_INPUT" "$archive-musl.tgz"
+          version=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
+          {
+            echo "RELEASE_ARCHIVE=$archive.tgz"
+            echo "RELEASE_MUSL_ARCHIVE=$archive-musl.tgz"
+            echo "RELEASE_VERSION=$version"
+          } >>"$GITHUB_ENV"
 
       - name: Recheck for matching remote tags before publishing
-        if: ${{ inputs.upload_release && inputs.automatic }}
+        if: ${{ inputs.automatic }}
         id: recheck
         uses: ./.github/actions/select-releases
         with:
           target: ${{ inputs.target }}
+          tag: ${{ inputs.tag }}
 
-      - name: Verify the requested tag still points to the build commit
-        if: ${{ inputs.upload_release && !inputs.automatic }}
-        shell: bash
+      - name: Claim or verify the release tag
+        if: ${{ !inputs.automatic || steps.recheck.outputs.needed == 'true' }}
+        id: claim
         env:
-          TAG: ${{ inputs.tag }}
-        run: |-
-          ref="refs/tags/$TAG"
-          if ! git ls-remote --exit-code origin "$ref" "$ref^{}" | awk -v ref="$ref" -v expected="$(git rev-parse HEAD)" '
-            $2 == ref { direct = $1 }
-            $2 == ref "^{}" { peeled = $1 }
-            END { exit (expected == "" || expected != (peeled != "" ? peeled : direct)) }'; then
-            echo "::error::The release tag no longer points to the build commit."
-            exit 1
-          fi
+          GH_TOKEN: ${{ github.token }}
+          TAG_MODE: ${{ inputs.automatic && 'automatic' || 'existing' }}
+        run: bash .github/scripts/claim-release-tag.sh "$TAG_MODE" "$TAG"
 
       - name: Publish assets to release
-        if: ${{ inputs.upload_release && (!inputs.automatic || steps.recheck.outputs.needed == 'true') }}
+        if: ${{ steps.claim.outputs.publish == 'true' }}
         id: upload
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
-          RELEASE_ARCHIVE: ${{ runner.temp }}/release-package/${{ inputs.target }}-${{ inputs.tag }}.tgz
-          RELEASE_MUSL_ARCHIVE: ${{ runner.temp }}/release-package/${{ inputs.target }}-${{ inputs.tag }}-musl.tgz
+        run: go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
+
+  publish-image:
+    needs: [build, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' && needs.build.outputs.image-artifact != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download container image
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.image-artifact }}
+          path: ${{ runner.temp }}/release-image
+
+      - name: Decompress container image
+        run: gzip -dc "$RUNNER_TEMP/release-image/image.tgz" >"$RUNNER_TEMP/release-image/image.tar"
+
+      - name: Verify the release tag still points to the build commit
+        env:
           TAG: ${{ inputs.tag }}
-          TARGET_INPUT: ${{ inputs.target }}
-        run: |-
-          mv dist/packages "$RUNNER_TEMP/release-package"
-          go tool task manifest -- verify-release "$TARGET_INPUT" "$RELEASE_ARCHIVE"
-          go tool task manifest -- verify-release "$TARGET_INPUT" "$RELEASE_MUSL_ARCHIVE"
-          RELEASE_VERSION=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
-          export RELEASE_VERSION
-          go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
+        run: bash .github/scripts/claim-release-tag.sh existing "$TAG"
 
       - name: Publish container image
-        if: ${{ steps.upload.outcome == 'success' && steps.image.outputs.reference != '' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          IMAGE: ${{ steps.image.outputs.reference }}
+          TAG: ${{ inputs.tag }}
+          TARGET_INPUT: ${{ inputs.target }}
         run: |-
           export DOCKER_CONFIG
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           echo "$GITHUB_TOKEN" | go tool crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          go tool crane push "$RUNNER_TEMP/image.tar" "$IMAGE"
+          go tool crane push "$RUNNER_TEMP/release-image/image.tar" "ghcr.io/${GITHUB_REPOSITORY,,}/$TARGET_INPUT:$TAG"
