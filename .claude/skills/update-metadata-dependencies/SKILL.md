@@ -96,18 +96,34 @@ go tool task manifest -- get-release-files haproxy
 
 Compare the rendered results to verify that only the expected version substitutions changed.
 Keep the download URL and filename templates, release files, and unrelated inputs intact unless the verified upstream asset layout requires a template change.
-Fetch source archives with `go tool task download -- haproxy`, substituting each affected target.
-On configured Linux, run a nonpublishing snapshot as shown below, or use the Compose route in the repository README on macOS and Windows.
+
+Reuse passing environment-independent checks and independent reviews when their relevant inputs, toolchain, and reviewed behavior still match the candidate.
+Use `pnpm install --frozen-lockfile` if the pinned dependencies are missing or stale.
+Run `pnpm check` when the entire suite needs fresh evidence.
+Otherwise, run only the individual contributor checks that need fresh evidence.
+Keep the pre-commit and pre-push hooks enabled.
+
+When a change affects build inputs, packaging, or runtime behavior, verify each affected target with a nonpublishing snapshot.
+Select the OS, architecture, and libc variant according to where the change can affect the build or runtime.
+Run a focused runtime check if the snapshot leaves the changed behavior untested.
+Use local snapshots or nonpublishing public [pull request build checks](../../../README.md#ci-behavior).
+Reuse an existing snapshot when it covers the required platform and the candidate's build inputs.
+For each required platform, confirm that the build used the resolved source archives, including valid cache hits.
+
+For a local glibc snapshot, use configured Linux as shown below or the [Compose route](../../../README.md#local-container-builds) on macOS or Windows.
 
 ```sh
 TAG=haproxy-local go tool task snapshot -- haproxy
 go tool task manifest -- verify-release haproxy dist/packages/haproxy-haproxy-local.tgz
 ```
 
-Check the exported binaries, archive members, and checksum against the target contract.
-Use a separate checkout or preserve each snapshot before building the next target because packaging clears `dist/packages`.
-Run `pnpm install --frozen-lockfile` and `pnpm check` and keep the installed pre-commit and pre-push hooks enabled.
+Inspect the exported binaries, archive members, and checksum against the target contract using the local outputs or CI artifacts.
+Use a separate checkout or preserve each snapshot before the next local build because packaging clears `dist/packages`.
 
 Record each dependency's old and new values, lane, upstream support and release evidence, affected targets, and validation results.
-Distinguish commands that passed, failed, and could not run.
-Do not create tags, publish releases, or dispatch hosted workflows as part of dependency verification.
+Distinguish fresh passes, reused evidence, failures, and checks that did not run.
+Report required targets or platforms with missing build evidence or artifacts as unverified.
+Do not create tags or publish releases as part of dependency verification.
+Dispatch only nonpublishing public CI when it is needed to verify an affected platform.
+Before merging when publication is out of scope, check that the main release selector has no targets to publish.
+Do not merge if the selector would start a release.
