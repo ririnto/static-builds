@@ -682,17 +682,17 @@ A valid binary release tag outside those limits skips image publication.
 ### Automatic GitHub Releases
 
 [Release From Main](.github/workflows/release-from-main.yml) checks the merged manifest on each push to `main`.
-It selects targets that still need a published binary package for their upstream version and builds them in parallel.
-Published archives under older packaging revisions count for the same upstream version.
-For a version-only archive, GitHub must list both the archive and its checksum file.
-Drafts, bare tags and incomplete package uploads remain eligible.
-If GitHub cannot supply the release list, the workflow fails before publication.
+It selects targets without a remote tag for their upstream version and builds them in parallel.
+Tags under older packaging revisions count for the same upstream version.
+An existing tag also excludes a version when its release or assets are incomplete.
+This includes matching tags with a slash, although the tag-push workflow does not run for them.
+If GitHub cannot supply the tags, the workflow fails before publication.
 
-The automatic tag points to the exact commit used for the build.
-An existing tag that points elsewhere blocks automatic publication for that version.
 The workflow queues jobs by target and version, then checks again before building and before publishing.
-Rerun a failed run to retry the same tag.
-If the binary package succeeded and the image failed, rerun the failed image job in that run.
+GoReleaser targets the build commit when it creates the automatic tag.
+An external tag created after the final check can point to a different commit.
+If publication creates the tag but fails to upload assets, inspect the release before recovering it with a packaging revision.
+Check both the release and image before recovering a partial publication.
 
 ### Creating a Release from a Tag
 
@@ -772,10 +772,9 @@ On a matching [tag push](.github/workflows/release-from-tag.yml), the [release w
 A publisher uses `GITHUB_TOKEN` to create or update the GitHub release.
 For an eligible tag, the same release job signs in to GHCR with `--password-stdin` and uses Crane to publish the Linux amd64 glibc image as `ghcr.io/ririnto/static-builds/<target>:<tag>`.
 Crane pushes the built image archive without requiring a Docker daemon.
-If only one publication fails, check both destinations before retrying the exact tag.
-The automatic main workflow skips a version once its release archives are complete.
-If a tag-triggered run exists for that exact commit, rerun it to recover a missing image.
-A main-only run has no tag-triggered run to retry.
+If only one publication fails, check both destinations before choosing a recovery.
+The automatic main workflow skips a version once its tag exists.
+An explicit tag-triggered run can be rerun to recover a missing image.
 
 ## Logging Strategy
 

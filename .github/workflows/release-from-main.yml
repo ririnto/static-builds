@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Select targets without published packages
+      - name: Select targets without matching remote tags
         id: select
         uses: ./.github/actions/select-releases
 

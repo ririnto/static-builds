@@ -10,9 +10,9 @@ interface Candidate {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const [releaseList, selected, ...extra] = process.argv.slice(2);
-if (!releaseList || extra.length > 0) {
-  throw new Error("Usage: select-releases.ts <releases.jsonl> [target]");
+const [tagList, selected, ...extra] = process.argv.slice(2);
+if (!tagList || extra.length > 0) {
+  throw new Error("Usage: select-releases.ts <tag-refs> [target]");
 }
 
 const manifest: unknown = JSON.parse(
@@ -63,40 +63,20 @@ if (requested.length === 0) {
   throw new Error(`Unknown release target ${selected}`);
 }
 
-const uploaded = new Set<string>();
-for (const line of readFileSync(releaseList, "utf-8")
-  .split("\n")
-  .filter(Boolean)) {
-  const release: unknown = JSON.parse(line);
-  if (
-    !isRecord(release) ||
-    (release.body !== undefined &&
-      release.body !== null &&
-      typeof release.body !== "string") ||
-    typeof release.tag_name !== "string" ||
-    typeof release.draft !== "boolean" ||
-    !Array.isArray(release.assets)
-  ) {
-    throw new Error("Invalid GitHub release response");
-  }
-  const tag = release.tag_name;
-  const assets: unknown[] = release.assets;
-  const names = new Set<string>();
-  for (const asset of assets) {
-    if (
-      !isRecord(asset) ||
-      typeof asset.name !== "string" ||
-      typeof asset.size !== "number" ||
-      typeof asset.state !== "string"
-    ) {
-      throw new Error(`Invalid GitHub release asset for ${tag}`);
-    }
-    if (asset.state === "uploaded" && asset.size > 0) {
-      names.add(asset.name);
-    }
+const tagged = new Set<string>();
+const lines = readFileSync(tagList, "utf-8").split("\n");
+if (lines.at(-1) === "") {
+  lines.pop();
+}
+const tagRef =
+  /^[0-9a-f]{40}(?:[0-9a-f]{24})?\trefs\/tags\/(?<tag>[^\t\r\n ^]+)$/u;
+for (const line of lines) {
+  const tag = tagRef.exec(line)?.groups?.tag;
+  if (tag === undefined) {
+    throw new Error("Invalid remote tag ref");
   }
   const match = longestFirst.find(([prefix]) => tag.startsWith(`${prefix}-`));
-  if (match && !release.draft) {
+  if (match) {
     const [prefix, { target, version }] = match;
     const revision = tag.slice(prefix.length + 1);
     const suffix = revision.slice(version.length);
@@ -104,30 +84,7 @@ for (const line of readFileSync(releaseList, "utf-8")
       revision.startsWith(version) &&
       (suffix === "" || /^\.\d+$/u.test(suffix) || /^-.+$/u.test(suffix))
     ) {
-      const archive = `${target}-${tag}.tgz`;
-      const versionArchive = `${version}.tgz`;
-      const muslArchive = `${version}-musl.tgz`;
-      const hasPair = (name: string) =>
-        names.has(name) && names.has(`${name}.sha256`);
-      const dual =
-        (release.body ?? "").includes("<!-- static-builds:dual-libc-v1 -->") ||
-        /^-libc-\d+$/u.test(suffix) ||
-        assets.some(
-          (asset) =>
-            isRecord(asset) &&
-            (asset.name === muslArchive ||
-              asset.name === `${muslArchive}.sha256`)
-        );
-      const complete = dual
-        ? hasPair(versionArchive) && hasPair(muslArchive)
-        : hasPair(versionArchive) ||
-          hasPair(archive) ||
-          names.has(`${tag}.tgz`) ||
-          names.has(`${tag}.tar.gz`) ||
-          names.has(`${target}-${tag}.tar.gz`);
-      if (complete) {
-        uploaded.add(target);
-      }
+      tagged.add(target);
     }
   }
 }
@@ -135,7 +92,7 @@ for (const line of readFileSync(releaseList, "utf-8")
 console.log(
   JSON.stringify({
     include: requested
-      .filter(({ target }) => !uploaded.has(target))
+      .filter(({ target }) => !tagged.has(target))
       .map(({ prefix: _prefix, ...candidate }) => candidate)
   })
 );

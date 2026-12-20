@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       automatic:
-        description: Publish only if the upstream version still needs a release
+        description: Publish only if the upstream version has no matching remote tag
         required: false
         default: false
         type: boolean
@@ -37,12 +37,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check whether the target still needs a release
+      - name: Check for matching remote tags before building
         id: select
         uses: ./.github/actions/select-releases
         with:
           target: ${{ inputs.target }}
-          tag: ${{ inputs.tag }}
 
   release:
     needs: select
@@ -187,13 +186,12 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      - name: Recheck published packages
+      - name: Recheck for matching remote tags before publishing
         if: ${{ inputs.upload_release && inputs.automatic }}
         id: recheck
         uses: ./.github/actions/select-releases
         with:
           target: ${{ inputs.target }}
-          tag: ${{ inputs.tag }}
 
       - name: Verify the requested tag still points to the build commit
         if: ${{ inputs.upload_release && !inputs.automatic }}
