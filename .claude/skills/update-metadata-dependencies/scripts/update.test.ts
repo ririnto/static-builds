@@ -30,6 +30,19 @@ const plan = {
   targets: ["first", "second"],
   evidence
 };
+const image = {
+  ...plan,
+  kind: "image",
+  key: "MUSL_BUILD_IMAGE",
+  old: "alpine:3.23.8",
+  next: "alpine:3.23.9",
+  lane: "3.23",
+  targets: ["first"],
+  evidence: {
+    ...evidence,
+    artifacts: ["https://registry.example/alpine/tags"]
+  }
+};
 const script = fileURLToPath(new URL("update.ts", import.meta.url));
 const fixture = (root: string, source = metadata) => {
   const file = path.join(root, "metadata.json");
@@ -92,6 +105,7 @@ await test("rejects out-of-lane, stale, unsupported and incomplete plans without
     [{ ...plan, old: "3.4.7" }, /Stale pin/u],
     [{ ...plan, channel: "unsupported" }, /stable or lts/u],
     [{ ...plan, targets: ["first"] }, /Include coupled target second/u],
+    [{ ...plan, targets: [] }, /Expected a nonempty target list/u],
     [{ ...plan, targets: ["first", "first"] }, /Duplicate target/u],
     [
       { ...plan, targets: ["first", "independent", "second"] },
@@ -100,6 +114,7 @@ await test("rejects out-of-lane, stale, unsupported and incomplete plans without
     [
       {
         ...plan,
+        targets: ["first"],
         evidence: {
           ...evidence,
           artifacts: ["https://other.example/wrong.tgz"]
@@ -116,13 +131,14 @@ await test("rejects out-of-lane, stale, unsupported and incomplete plans without
   }
 });
 
-await test("refuses a partial update when a coupled source pin has drifted", () => {
+await test("refuses a partial update when a drifted source pin shares only one template", () => {
   using temp = mkdtempDisposableSync(
     path.join(tmpdir(), "metadata-update-test-")
   );
   const drifted = metadata.replace(
-    '"second": { "env": { "SERVICE_VERSION": "3.4.8"',
-    '"second": { "env": { "SERVICE_VERSION": "3.4.7"'
+    '"second": { "env": { "SERVICE_VERSION": "3.4.8" },\n    "downloads": [',
+    `"second": { "env": { "SERVICE_VERSION": "3.4.7" },
+    "downloads": [{ "url": "https://other.example/patch-{SERVICE_VERSION}.tgz" },`
   );
   const { contents, run } = fixture(temp.path, drifted);
   assert.match(
@@ -131,6 +147,25 @@ await test("refuses a partial update when a coupled source pin has drifted", () 
   );
   assert.match(run(plan, true).stderr, /Stale pin for second/u);
   assert.equal(contents(), drifted);
+});
+
+await test("rejects missing downloads on an unselected source target after checking earlier targets", () => {
+  using temp = mkdtempDisposableSync(
+    path.join(tmpdir(), "metadata-update-test-")
+  );
+  const malformed = metadata.replace(
+    '"independent": { "env": { "SERVICE_VERSION": "3.4.8" },\n    "downloads":',
+    '"independent": { "env": { "SERVICE_VERSION": "3.4.8" },\n    "other":'
+  );
+  const { contents, run } = fixture(temp.path, malformed);
+  assert.match(
+    run({ ...plan, targets: ["first"] }, true).stderr,
+    /Include coupled target second/u
+  );
+  const failure = run(plan, true);
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /Expected target downloads/u);
+  assert.equal(contents(), malformed);
 });
 
 await test("refuses invalid JSON and duplicate keys in either input", () => {
@@ -175,19 +210,6 @@ await test("updates a fixed image in place but refuses mixed series, variants an
     path.join(tmpdir(), "metadata-update-test-")
   );
   const { contents, run } = fixture(temp.path);
-  const image = {
-    ...plan,
-    kind: "image",
-    key: "MUSL_BUILD_IMAGE",
-    old: "alpine:3.23.8",
-    next: "alpine:3.23.9",
-    lane: "3.23",
-    targets: ["first"],
-    evidence: {
-      ...evidence,
-      artifacts: ["https://registry.example/alpine/tags"]
-    }
-  };
   assert.match(
     run({ ...image, next: "alpine:3.24.1" }, true).stderr,
     /outside the reviewed release lane/u
@@ -228,4 +250,23 @@ await test("updates a fixed image in place but refuses mixed series, variants an
   const result = run(image, true);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(contents(), metadata.replace("alpine:3.23.8", "alpine:3.23.9"));
+});
+
+await test("requires all targets that share the old image pin even without downloads", () => {
+  using temp = mkdtempDisposableSync(
+    path.join(tmpdir(), "metadata-update-test-")
+  );
+  const source = JSON.stringify({
+    first: { env: { MUSL_BUILD_IMAGE: "alpine:3.23.8" } },
+    second: { env: { MUSL_BUILD_IMAGE: "alpine:3.23.8" } },
+    independent: { env: { MUSL_BUILD_IMAGE: "alpine:3.23.7" } }
+  });
+  const { contents, run } = fixture(temp.path, source);
+  const failure = run(image, true);
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /Include coupled target second/u);
+  assert.equal(contents(), source);
+  const result = run({ ...image, targets: ["first", "second"] }, true);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(contents(), source.replaceAll("alpine:3.23.8", "alpine:3.23.9"));
 });

@@ -260,19 +260,18 @@ const run = () => {
   ) {
     throw new Error("Evidence must match every rendered source archive");
   }
+  const sharedTemplates = new Set(firstTemplates);
   for (const [target, value] of Object.entries(metadata)) {
     const row = object(value);
     const env = object(row.env);
     if (
       Object.hasOwn(env, key) &&
       !targets.includes(target) &&
-      refs.some(({ templates }) =>
-        kind === "image"
-          ? env[key] === old
-          : sourceTemplates(row, key).some((template) =>
-              templates.includes(template)
-            )
-      )
+      (kind === "image"
+        ? env[key] === old
+        : sourceTemplates(row, key).some((template) =>
+            sharedTemplates.has(template)
+          ))
     ) {
       throw new Error(`Include coupled target ${target}`);
     }
