@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-await test("a Compose-only change validates both libc variants without enabling Vector arm64", () => {
+const selectValidationBuilds = (changedFile: string) => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "validation-"));
   const cwd = directory.path;
   const gitLocalVariables = execFileSync(
@@ -34,31 +34,83 @@ await test("a Compose-only change validates both libc variants without enabling 
     );
   git("init", "-q");
   writeFileSync(path.join(cwd, "metadata.json"), '{"nginx":{},"vector":{}}');
-  writeFileSync(path.join(cwd, "compose.yaml"), "services: {}\n");
+  const file = path.join(cwd, changedFile);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "before\n");
   git("add", ".");
   commit("Baseline");
-  writeFileSync(path.join(cwd, "compose.yaml"), "services: {} # changed\n");
-  git("add", "compose.yaml");
-  commit("Compose change");
+  writeFileSync(file, "after\n");
+  git("add", changedFile);
+  commit("Change build input");
   const script = fileURLToPath(
     new URL("../.github/scripts/select-validation-builds.ts", import.meta.url)
   );
-  for (const variant of ["glibc", "musl"]) {
-    const result = execFileSync(
-      process.execPath,
-      [script, variant, "pull_request"],
-      {
+  const select = (variant: "glibc" | "musl") =>
+    JSON.parse(
+      execFileSync(process.execPath, [script, variant, "pull_request"], {
         cwd,
         encoding: "utf-8",
         env
-      }
-    );
-    assert.deepEqual(JSON.parse(result), {
-      include: [
-        { arch: "amd64", target: "nginx" },
-        { arch: "arm64", target: "nginx" },
-        { arch: "amd64", target: "vector" }
-      ]
-    });
-  }
+      })
+    ) as unknown;
+  return { glibc: select("glibc"), musl: select("musl") };
+};
+
+const noBuilds = { include: [] };
+const nginxBuilds = {
+  include: [
+    { arch: "amd64", target: "nginx" },
+    { arch: "arm64", target: "nginx" }
+  ]
+};
+const allBuilds = {
+  include: [...nginxBuilds.include, { arch: "amd64", target: "vector" }]
+};
+
+await test("a Compose-only change validates both libc variants without enabling Vector arm64", () => {
+  assert.deepEqual(selectValidationBuilds("compose.yaml"), {
+    glibc: allBuilds,
+    musl: allBuilds
+  });
+});
+
+await test("a glibc validation workflow change selects every glibc target", () => {
+  assert.deepEqual(
+    selectValidationBuilds(".github/workflows/validate-glibc.yml"),
+    {
+      glibc: allBuilds,
+      musl: noBuilds
+    }
+  );
+});
+
+await test("a musl validation workflow change selects every musl target", () => {
+  assert.deepEqual(
+    selectValidationBuilds(".github/workflows/validate-builds.yml"),
+    {
+      glibc: noBuilds,
+      musl: allBuilds
+    }
+  );
+});
+
+await test("a glibc Dockerfile change validates only its glibc target", () => {
+  assert.deepEqual(selectValidationBuilds("nginx/glibc.Dockerfile"), {
+    glibc: nginxBuilds,
+    musl: noBuilds
+  });
+});
+
+await test("a musl Dockerfile change validates only its musl target", () => {
+  assert.deepEqual(selectValidationBuilds("nginx/musl.Dockerfile"), {
+    glibc: noBuilds,
+    musl: nginxBuilds
+  });
+});
+
+await test("a target README change skips both libc variants", () => {
+  assert.deepEqual(selectValidationBuilds("nginx/README.md"), {
+    glibc: noBuilds,
+    musl: noBuilds
+  });
 });
