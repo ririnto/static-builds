@@ -38,7 +38,7 @@ jobs:
       - name: Resolve and check the release target
         id: resolve
         run: |-
-          if [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" == */* ]]; then
+          if [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" != "${GITHUB_REF_NAME#*/}" ]; then
             echo "::error::Run this workflow on an existing release tag without slashes."
             exit 1
           fi

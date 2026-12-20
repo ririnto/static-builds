@@ -331,7 +331,12 @@ Use each guide to check its builder, packaged files and runtime requirements bef
 
 Docker Desktop의 동일한 arm64 Linux 커널에서 정적 바이너리의 ELF와 배포판별 시작을 확인했다.
 별도 커널, 별도 하드웨어, 장시간 서비스 실행, 네트워크 질의 및 GitHub 호스티드 러너 실행은 검증 범위 밖이다.
-릴리스 빌드는 기본적으로 `linux/amd64`를 사용하며 musl build checks는 amd64와 arm64에서 각 아키텍처의 스냅샷을 빌드한다. [musl build checks](.github/workflows/check-builds.yml) · [GitHub 호스티드 러너](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+릴리스 빌드의 기본 플랫폼은 `linux/amd64`다.
+musl build checks는 amd64와 arm64 네이티브 러너에서 각 아키텍처용 스냅샷을 빌드한다.
+
+- [musl build checks](.github/workflows/check-builds.yml)
+- [GitHub 호스티드 러너](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
 2026-10-12 UTC에 `linux/amd64` 정적 대상 아홉 개의 빌드와 패키지 파일 목록을 확인했다.
 새로 내보낸 nginx-upstream-healthcheck 바이너리는 독립 실행 스위트를 통과했고 수명 주기 회귀 검사 24건도 통과했다.
