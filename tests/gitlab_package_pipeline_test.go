@@ -197,12 +197,17 @@ func TestGitLabPackagePublication(t *testing.T) {
 			fixture.write(t, "bin/go", []byte(`#!/bin/sh
 case "$3" in
   manifest)
+    if [ "$5" = get-official-version ]; then
+      echo 1.30.9
+      exit 0
+    fi
     test -z "${GITLAB_TOKEN:-}" && test -f "$7" || exit 91
     echo "$7" >> verified
     ;;
   goreleaser)
     test "$GITLAB_TOKEN" = test-token && test "$GORELEASER_FORCE_TOKEN" = gitlab || exit 92
     test -f "$RELEASE_ARCHIVE" && test -f "$RELEASE_MUSL_ARCHIVE" || exit 93
+    test "$RELEASE_VERSION" = 1.30.9 || exit 95
     rm dist/packages/*
     echo published > publisher
     exit "${PUBLISH_EXIT:-0}"
