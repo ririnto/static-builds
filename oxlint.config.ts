@@ -19,6 +19,8 @@ export default defineConfig({
   ],
   options: { typeAware: true, typeCheck: true },
   rules: {
+    "no-continue": "error",
+    "no-void": "error",
     "oxc/no-accumulating-spread": "deny",
     "style-blank-lines/no-blank-lines-in-functions": "deny",
     "style-spacing/sibling-test-spacing": "deny",

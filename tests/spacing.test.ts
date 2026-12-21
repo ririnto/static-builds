@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const blank = "style-blank-lines(no-blank-lines-in-functions)";
+const noVoid = "eslint(no-void)";
 const spacing = "style-spacing(sibling-test-spacing)";
 const unresolvedRunner = [
   "typescript(no-unsafe-call)",
@@ -116,7 +117,10 @@ await run.suite("suite", () => {
 
 await run("outside");
 `,
-    []
+    [
+      [noVoid, 6],
+      [noVoid, 8]
+    ]
   );
 });
 
@@ -136,7 +140,9 @@ await run("outside");
     [
       [spacing, 5],
       [spacing, 8],
-      [spacing, 10]
+      [spacing, 10],
+      [noVoid, 7],
+      [noVoid, 8]
     ]
   );
 });
@@ -225,7 +231,9 @@ await describe("suite", () => {
 `.replaceAll("\n", "\r\n"),
     [
       [blank, 7],
-      [spacing, 12]
+      [spacing, 12],
+      [noVoid, 5],
+      [noVoid, 12]
     ]
   );
 });
