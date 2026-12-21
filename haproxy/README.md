@@ -1,6 +1,6 @@
 # HAProxy Static Build
 
-This target builds a static `haproxy` binary with glibc or a static PIE with musl.
+This target builds a statically linked `haproxy` binary with glibc or musl.
 
 ## Modules and Features
 
@@ -8,9 +8,11 @@ This target builds a static `haproxy` binary with glibc or a static PIE with mus
 
 The [glibc](glibc.Dockerfile) and [musl](musl.Dockerfile) builds include TLS, QUIC, PCRE2 JIT, Lua, Prometheus and OpenTelemetry.
 The Linux profile includes epoll, transparent proxying, splice, shared memory, TCP Fast Open, and CPU affinity.
-Both profiles build the OpenTelemetry C wrapper with `ENABLE_THREADS=ON` and use native pthread locks.
-HAProxy runs with thread support on glibc and on musl arm64.
-The musl amd64 build keeps `USE_THREAD=0` because the threaded static PIE crashes on `haproxy -vv`.
+Both profiles enable threads in HAProxy (`USE_THREAD=1`) and the OpenTelemetry C wrapper (`ENABLE_THREADS=ON`).
+Both use native pthread locks.
+The musl arm64 build uses static PIE.
+The musl amd64 build uses `-static -no-pie` because the threaded static PIE crashes during `haproxy -vv`.
+This keeps the executable's load address fixed on musl amd64.
 The glibc build uses `closefrom()` to close file descriptors.
 
 ### Runtime/Packaging Profile
