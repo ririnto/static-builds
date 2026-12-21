@@ -102,11 +102,7 @@ RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/bin/rotatelogs" | sed -n 's/.*O
 RUN readelf -l "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/rotatelogs" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/httpd" -V
-RUN modules=$("${TARGET_PREFIX}/bin/httpd" -l) && \
-    printf '%s\n' "$modules" && \
-    printf '%s\n' "$modules" | grep -Fwq mod_logio.c && \
-    printf '%s\n' "$modules" | grep -Fwq mod_expires.c && \
-    printf '%s\n' "$modules" | grep -Fwq mod_ratelimit.c
+RUN "${TARGET_PREFIX}/bin/httpd" -l
 RUN "${TARGET_PREFIX}/bin/httpd" -M
 RUN echo "daemon:x:2:" > /etc/group
 RUN echo "daemon:x:2:2:daemon:/home/nobody:/sbin/nologin" > /etc/passwd

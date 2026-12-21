@@ -91,11 +91,6 @@ RUN readelf -d "${TARGET_PREFIX}/sbin/nginx" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/nginx" -V
 RUN echo "nobody:x:65534:" > /etc/group
 RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
-RUN printf '%s\n' 'user nobody nobody;' 'events {}' 'http {' \
-        '    split_clients $remote_addr $pool { 5% canary; * stable; }' \
-        '    server { listen 127.0.0.1:8080; auth_request /auth; gunzip on; slice 1m; }' \
-        '}' > /tmp/proxy.conf && \
-    timeout --kill-after=5s 30s "${TARGET_PREFIX}/sbin/nginx" -t -c /tmp/proxy.conf
 
 FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]

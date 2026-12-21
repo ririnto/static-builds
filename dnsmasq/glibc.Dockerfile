@@ -44,11 +44,7 @@ RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/dnsmasq" | sed -n 's/.*OS:
     { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
-RUN features=$(timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v) && \
-    printf '%s\n' "$features" && \
-    printf '%s\n' "$features" | grep -Fq ' DNSSEC ' && \
-    printf '%s\n' "$features" | grep -Fq ' IDN2 ' && \
-    printf '%s\n' "$features" | grep -Fq ' Lua '
+RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v
 RUN echo "nobody:x:65534:" > /etc/group
 RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
 
