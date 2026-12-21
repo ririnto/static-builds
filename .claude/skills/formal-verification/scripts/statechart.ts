@@ -90,8 +90,12 @@ export const runStatechart = ({
     const result = spawnSync(
       "tlaplus",
       [
-        "tlc",
-        "-Xmx512m",
+        "check",
+        fileURLToPath(model),
+        "--config",
+        fileURLToPath(config),
+        "--java-option=-Xmx512m",
+        "--",
         "-workers",
         "1",
         "-noGenerateSpecTE",
@@ -99,10 +103,7 @@ export const runStatechart = ({
         path.join(temporary, "states"),
         "-dump",
         "dot,actionlabels",
-        path.join(temporary, "graph.dot"),
-        "-config",
-        fileURLToPath(config),
-        fileURLToPath(model)
+        path.join(temporary, "graph.dot")
       ],
       { encoding: "utf-8", maxBuffer: 8 * 1024 * 1024, timeout: 60_000 }
     );
