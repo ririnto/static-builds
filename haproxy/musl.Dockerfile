@@ -148,7 +148,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig:/usr/lib/pkgconfig cmake -S /build/opente
         -DCMAKE_INSTALL_PREFIX=/opt \
         -DOPENTELEMETRY_DIR=/opt \
         -DBUILD_STATIC=ON \
-        -DENABLE_THREADS=OFF \
+        -DENABLE_THREADS=ON \
         -DWITH_RAPIDYAML=ON \
         -DWITH_LIBFYAML=OFF
 RUN cmake --build /build/opentelemetry-c-wrapper/build --parallel "$(nproc)"
@@ -186,7 +186,9 @@ ADD ".cache/downloads/haproxy/haproxy-${HAPROXY_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/haproxy/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}.tar.gz" /build/
 COPY --from=otel-cpp /opt /opt
 WORKDIR "/build/haproxy-${HAPROXY_VERSION}"
-RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
+RUN threads=1; \
+    if [ "$TARGETARCH" = amd64 ]; then threads=0; fi; \
+    PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     TARGET=linux-musl \
     EXTRA_MAKE="/build/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}" \
     USE_EPOLL=1 \
@@ -194,7 +196,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     USE_PCRE2=1 \
     USE_PCRE2_JIT=1 \
     USE_POLL=1 \
-    USE_THREAD=0 \
+    USE_THREAD="$threads" \
     USE_TPROXY=1 \
     USE_LINUX_TPROXY=1 \
     USE_LINUX_SPLICE=1 \
@@ -219,7 +221,6 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     USE_RT=1 \
     USE_PROMEX=1 \
     USE_LIBATOMIC=1 \
-    USE_PTHREAD_EMULATION=1 \
     OPT_CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
     LDFLAGS="-static -static-pie -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed -Wl,--gc-sections" \
     ADDLIB="$(pkg-config --libs --static libcurl)" \

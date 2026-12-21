@@ -151,7 +151,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig:/usr/lib/pkgconfig cmake -S /build/opente
         -DCMAKE_INSTALL_PREFIX=/opt \
         -DOPENTELEMETRY_DIR=/opt \
         -DBUILD_STATIC=ON \
-        -DENABLE_THREADS=OFF \
+        -DENABLE_THREADS=ON \
         -DWITH_RAPIDYAML=ON \
         -DWITH_LIBFYAML=OFF
 RUN cmake --build /build/opentelemetry-c-wrapper/build --parallel "$(nproc)"
@@ -200,6 +200,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     USE_ENGINE=1 \
     USE_LUA=1 \
     USE_ACCEPT4=1 \
+    USE_CLOSEFROM=1 \
     USE_PRCTL=1 \
     USE_CPU_AFFINITY=1 \
     USE_TFO=1 \
@@ -209,7 +210,6 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     USE_RT=1 \
     USE_PROMEX=1 \
     USE_LIBATOMIC=1 \
-    USE_PTHREAD_EMULATION=1 \
     OPT_CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
     LDFLAGS="-static -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed -Wl,--gc-sections" \
     ADDLIB="$(PKG_CONFIG_PATH=/opt/lib/pkgconfig pkg-config --libs --static libcurl)" \
