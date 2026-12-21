@@ -17,7 +17,7 @@ export default defineConfig({
       specifier: "./plugins/sibling-test-spacing.ts"
     }
   ],
-  options: { typeAware: true },
+  options: { typeAware: true, typeCheck: true },
   rules: {
     "oxc/no-accumulating-spread": "deny",
     "style-blank-lines/no-blank-lines-in-functions": "deny",

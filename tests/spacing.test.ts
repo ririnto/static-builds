@@ -166,7 +166,9 @@ import { describe as group, it as run } from "vitest";
     ...unresolvedRunner,
     "typescript(dot-notation)",
     "typescript(no-non-null-assertion)",
-    "typescript(no-unnecessary-type-assertion)"
+    "typescript(no-unnecessary-type-assertion)",
+    "typescript(TS2307)",
+    "typescript(TS2304)"
   );
 });
 
@@ -196,7 +198,12 @@ test("last", work);
     [[blank, 13]],
     ...unresolvedRunner,
     "eslint(no-shadow)",
-    "eslint(no-unused-vars)"
+    "eslint(no-unused-vars)",
+    "typescript(TS2307)",
+    "typescript(TS2304)",
+    "typescript(TS7006)",
+    "typescript(TS1361)",
+    "typescript(TS2552)"
   );
 });
 
