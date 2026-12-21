@@ -89,9 +89,9 @@ const emDashCases = [
   ]
 ] as const;
 
-await suite("docs/no-em-dash", { concurrency: 2 }, () => {
-  for (const [name, markdown, expectedLines] of emDashCases) {
-    void test(name, async () => {
+await suite("docs/no-em-dash", { concurrency: 2 }, async () => {
+  const tests = emDashCases.map(async ([name, markdown, expectedLines]) => {
+    await test(name, async () => {
       const errors: string[] = [];
       const status = await markdownlintCli2({
         logError: (message) => {
@@ -108,7 +108,8 @@ await suite("docs/no-em-dash", { concurrency: 2 }, () => {
       deepStrictEqual(lines, expectedLines, stderr);
       strictEqual(status, expectedLines.length === 0 ? 0 : 1, stderr);
     });
-  }
+  });
+  await Promise.all(tests);
 });
 
 await test("reports visible relative skill links with their source ranges", () => {
