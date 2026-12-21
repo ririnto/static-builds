@@ -64,14 +64,13 @@ func run(args []string) error {
 		}
 		for i := range data.Targets {
 			other := &data.Targets[i]
-			if other == target {
-				continue
-			}
-			if other.Name == target.Name {
-				return fmt.Errorf("ambiguous target %q in metadata", target.Name)
-			}
-			if len(other.Name) > len(target.Name) && strings.HasPrefix(name, other.Name+"-") {
-				return fmt.Errorf("archive %q belongs to target %q, not %q", archive, other.Name, target.Name)
+			if other != target {
+				if other.Name == target.Name {
+					return fmt.Errorf("ambiguous target %q in metadata", target.Name)
+				}
+				if len(other.Name) > len(target.Name) && strings.HasPrefix(name, other.Name+"-") {
+					return fmt.Errorf("archive %q belongs to target %q, not %q", archive, other.Name, target.Name)
+				}
 			}
 		}
 		files, err := target.Files()
