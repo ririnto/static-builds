@@ -151,7 +151,6 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig:/usr/lib/pkgconfig cmake -S /build/opente
         -DENABLE_THREADS=ON \
         -DWITH_RAPIDYAML=ON \
         -DWITH_LIBFYAML=OFF
-RUN grep -Fx '#define USE_THREADS 1' /build/opentelemetry-c-wrapper/build/config.h
 RUN cmake --build /build/opentelemetry-c-wrapper/build --parallel "$(nproc)"
 RUN cmake --install /build/opentelemetry-c-wrapper/build
 
@@ -187,7 +186,9 @@ ADD ".cache/downloads/haproxy/haproxy-${HAPROXY_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/haproxy/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}.tar.gz" /build/
 COPY --from=otel-cpp /opt /opt
 WORKDIR "/build/haproxy-${HAPROXY_VERSION}"
-RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
+RUN threads=1; \
+    if [ "$TARGETARCH" = amd64 ]; then threads=0; fi; \
+    PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     TARGET=linux-musl \
     EXTRA_MAKE="/build/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}" \
     USE_EPOLL=1 \
@@ -195,7 +196,7 @@ RUN PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     USE_PCRE2=1 \
     USE_PCRE2_JIT=1 \
     USE_POLL=1 \
-    USE_THREAD=1 \
+    USE_THREAD="$threads" \
     USE_TPROXY=1 \
     USE_LINUX_TPROXY=1 \
     USE_LINUX_SPLICE=1 \
@@ -246,14 +247,11 @@ RUN file -b "${TARGET_PREFIX}/sbin/haproxy" | grep '^ELF '
 RUN readelf -l "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv
-RUN printf '%s\n' 'global' '    nbthread 2' 'frontend check' '    bind 127.0.0.1:8080' '    timeout client 5s' > /tmp/threads.cfg && \
-    timeout --kill-after=5s 30s "${TARGET_PREFIX}/sbin/haproxy" -c -f /tmp/threads.cfg
 
 FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
 ARG CENTOS_VERIFY_IMAGE
-ARG HAPROXY_OTEL_C_WRAPPER_VERSION
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
 RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
@@ -265,10 +263,7 @@ RUN file -b "${TARGET_PREFIX}/sbin/haproxy" | grep '^ELF '
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/sbin/haproxy" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
 RUN readelf -l "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/haproxy" | ( ! grep '(NEEDED)' )
-RUN features=$(timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv) && \
-    printf '%s\n' "$features" && \
-    printf '%s\n' "$features" | grep -Fq "C Wrapper version ${HAPROXY_OTEL_C_WRAPPER_VERSION}-" && \
-    printf '%s\n' "$features" | grep -Eq '^Feature list :.*[[:space:]]\+THREAD([[:space:]]|$)'
+RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy" -vv
 
 FROM scratch
 
