@@ -14,11 +14,14 @@ RUN --mount=type=cache,id=dnsmasq-glibc-apt-archives-${TARGETARCH},sharing=locke
     --mount=type=cache,id=dnsmasq-glibc-apt-lists-${TARGETARCH},sharing=locked,target=/var/lib/apt/lists \
     rm -f /etc/apt/apt.conf.d/docker-clean && \
     apt-get update && \
-    apt-get install -y --no-install-recommends build-essential
+    apt-get install -y --no-install-recommends \
+        build-essential libgmp-dev libidn2-dev liblua5.4-dev libunistring-dev nettle-dev pkgconf
 ADD ".cache/downloads/dnsmasq/dnsmasq-${DNSMASQ_VERSION}.tar.gz" /build/
 WORKDIR "/build/dnsmasq-${DNSMASQ_VERSION}"
 RUN set -eu; \
-    make "-j$(nproc)" CC=gcc PREFIX=/out \
+    make "-j$(nproc)" CC=gcc PREFIX=/out LUA=lua5.4 \
+        COPTS="-DHAVE_DNSSEC -DHAVE_LIBIDN2 -DHAVE_LUASCRIPT" \
+        LIBS="-lnettle -lunistring -lm -ldl" \
         CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
         LDFLAGS="-static-pie -Wl,-z,relro,-z,now,-z,noexecstack,-z,separate-code,--as-needed,--gc-sections" \
         install
@@ -41,7 +44,11 @@ RUN abi=$(LC_ALL=C readelf -nW "${TARGET_PREFIX}/sbin/dnsmasq" | sed -n 's/.*OS:
     { echo "$abi"; echo "$GLIBC_MAX_LINUX_ABI"; } | sort -V -C
 RUN readelf -l "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/dnsmasq" | ( ! grep '(NEEDED)' )
-RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v
+RUN features=$(timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/dnsmasq" -v) && \
+    printf '%s\n' "$features" && \
+    printf '%s\n' "$features" | grep -Fq ' DNSSEC ' && \
+    printf '%s\n' "$features" | grep -Fq ' IDN2 ' && \
+    printf '%s\n' "$features" | grep -Fq ' Lua '
 RUN echo "nobody:x:65534:" > /etc/group
 RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
 

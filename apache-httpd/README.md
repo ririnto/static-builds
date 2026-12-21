@@ -8,6 +8,7 @@ This target builds Apache HTTPd as static PIE with selected modules compiled in.
 
 The [musl](musl.Dockerfile) and [glibc](glibc.Dockerfile) Dockerfiles define the build options and compiled modules.
 
+- The glibc build includes `mod_logio` for byte counts, `mod_expires` for cache lifetimes and `mod_ratelimit` for response bandwidth limits.
 - `--enable-static-rotatelogs` includes `rotatelogs`.
 - `rotatelogs` has no version-output option, so build verification inspects its static ELF artifact without running log rotation.
 

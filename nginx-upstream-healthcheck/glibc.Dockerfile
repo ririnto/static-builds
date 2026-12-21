@@ -42,12 +42,14 @@ RUN ./configure \
   --with-http_v2_module \
   --with-http_v3_module \
   --with-http_realip_module \
+  --with-http_auth_request_module \
+  --with-http_gunzip_module \
   --with-http_gzip_static_module \
+  --with-http_slice_module \
   --with-http_stub_status_module \
   --without-http_ssi_module \
   --without-http_userid_module \
   --without-http_autoindex_module \
-  --without-http_split_clients_module \
   --without-http_fastcgi_module \
   --without-http_uwsgi_module \
   --without-http_scgi_module \
@@ -89,6 +91,11 @@ RUN readelf -d "${TARGET_PREFIX}/sbin/nginx" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/nginx" -V
 RUN echo "nobody:x:65534:" > /etc/group
 RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
+RUN printf '%s\n' 'user nobody nobody;' 'events {}' 'http {' \
+        '    split_clients $remote_addr $pool { 5% canary; * stable; }' \
+        '    server { listen 127.0.0.1:8080; auth_request /auth; gunzip on; slice 1m; }' \
+        '}' > /tmp/proxy.conf && \
+    timeout --kill-after=5s 30s "${TARGET_PREFIX}/sbin/nginx" -t -c /tmp/proxy.conf
 
 FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]

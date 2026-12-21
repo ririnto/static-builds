@@ -1,6 +1,6 @@
 # nginx
 
-This target builds static nginx with njs and VTS compiled into one musl PIE binary.
+This target builds static nginx with njs and VTS for glibc and musl.
 Both nginx targets independently build the same njs scripting profile.
 The selected nginx release belongs to the Open Source Stable series.
 NGINX Open Source does not publish a separate LTS line.
@@ -10,6 +10,7 @@ NGINX Open Source does not publish a separate LTS line.
 The [Dockerfile](musl.Dockerfile) selects HTTP SSL, HTTP/2, HTTP/3, stream SSL, status, gzip static, stream real IP, and stream SSL preread modules.
 It includes VTS and the njs HTTP and stream modules.
 FastCGI, uWSGI, SCGI, and memcached modules are disabled.
+The [glibc build](glibc.Dockerfile) also supports `auth_request` for access checks, `split_clients` for traffic allocation, `gunzip` for response decompression and `slice` for range caching.
 
 ## Allowed Target-Specific Variations
 
