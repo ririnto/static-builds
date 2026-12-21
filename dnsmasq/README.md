@@ -7,7 +7,10 @@ This target builds a static PIE `dnsmasq` binary from source.
 ### Build Options (Explicit)
 
 - The [musl Dockerfile](musl.Dockerfile) runs upstream `make install` with hardened static PIE flags for the musl build.
-- The `dnsmasq` build leaves the selected release's compile-time feature toggles at their upstream defaults when it runs `make`.
+- The musl build keeps the upstream feature defaults.
+- The [glibc build](glibc.Dockerfile) includes DNSSEC validation, IDNA2008 domain names and Lua DHCP lease hooks.
+- To validate DNS replies, configure `--dnssec`, trust anchors and DNSSEC-capable upstream servers.
+- To use a Lua lease hook, supply a script with `--dhcp-luascript`.
 - GNU coreutils supplies the version sorting required by upstream's version detection script.
 
 ### Runtime/Packaging Snapshot
@@ -35,7 +38,7 @@ This target builds a static PIE `dnsmasq` binary from source.
 ### glibc static PIE candidate
 
 The [glibc Dockerfile](glibc.Dockerfile) uses the Debian image in [metadata.json](../metadata.json) for its native GCC and glibc toolchain.
-Snapshots and releases package the `sbin/dnsmasq` built by `musl.Dockerfile`.
+The default snapshot uses glibc, and `snapshot:musl` produces a separate musl archive.
 
 Build on a native Linux host with rootless BuildKit.
 The example targets arm64.
@@ -53,6 +56,8 @@ These checks do not establish compatibility with older host kernels or NSS confi
 ## Runtime Introspection Output
 
 ### dnsmasq -v
+
+This earlier capture shows the upstream defaults, not the additional glibc features.
 
 ```text
 Dnsmasq version 2.93  Copyright (c) 2000-2026 Simon Kelley

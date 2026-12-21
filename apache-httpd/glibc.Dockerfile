@@ -39,6 +39,9 @@ RUN ./configure \
     --enable-brotli \
     --enable-http \
     --enable-remoteip \
+    --enable-logio \
+    --enable-expires \
+    --enable-ratelimit \
     --enable-proxy \
     --enable-proxy-http \
     --enable-proxy-balancer \

@@ -1,6 +1,6 @@
 # NGINX Upstream Healthcheck
 
-This target builds the stable NGINX Open Source release as a static musl PIE with active HTTP and stream health checks, njs and VTS metrics.
+This target builds the stable NGINX Open Source release as a static binary for glibc and musl with active HTTP and stream health checks, njs and VTS metrics.
 The [native healthcheck module](ngx_http_upstream_healthcheck_module/ngx_http_upstream_healthcheck_module.c) runs probes against NGINX's selected peer.
 
 This target owns its sources, operational configuration, account files, and optional examples independently of the nginx target.
@@ -13,6 +13,7 @@ Build this target with `TAG=nginx-upstream-healthcheck-local go tool task snapsh
 Check the [manifest](../metadata.json) or run `go tool task manifest -- get-env nginx-upstream-healthcheck` for the NGINX, njs, QuickJS-NG and VTS versions.
 The [Dockerfile](musl.Dockerfile) links the modules and QuickJS-NG statically without optional libxslt support.
 The healthcheck module needs no extra runtime library.
+The [glibc build](glibc.Dockerfile) also supports `auth_request` for access checks, `split_clients` for traffic allocation, `gunzip` for response decompression and `slice` for range caching.
 
 Find the exported installation under `dist/nginx-upstream-healthcheck/`.
 Release tags use the `nginx-upstream-healthcheck` prefix with the NGINX version.
