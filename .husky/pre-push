@@ -1,1 +1,1 @@
-pnpm check
+exec pnpm exec run-p check:markdownlint-cli2 check:typecheck check:ultracite

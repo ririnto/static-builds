@@ -119,7 +119,10 @@ Keep audit and lint coverage intact.
 ### Git hooks
 
 Husky installs [pre-commit](../.husky/pre-commit) and [pre-push](../.husky/pre-push) through `.husky/_`.
-Both run `pnpm check` and block the Git operation on failure.
+Pre-commit runs Ultracite.
+Pre-push runs Markdown lint, root type checking, and Ultracite.
+Both block the Git operation on failure.
+Run `pnpm check` for the full suite, which also runs in CI.
 Check local tool versions and rerun the failed command before retrying.
 When adopting the hooks in an existing checkout, review how to compose them with existing hooks and preserve their owners.
 
