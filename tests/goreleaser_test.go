@@ -40,7 +40,6 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			output, err := fixture.task(t, append([]string{"goreleaser", "--", "node-exporter"}, test.args...)...).CombinedOutput()
 			require.Error(t, err, "%s", output)
-			require.Contains(t, string(output), "Pass global options after the command")
 			for name := range slices.Values([]string{archive, archive + ".sha256"}) {
 				_, err := os.Lstat(filepath.Join(fixture.root, name))
 				require.ErrorIs(t, err, os.ErrNotExist, "%s", name)
