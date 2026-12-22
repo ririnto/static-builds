@@ -3,6 +3,7 @@ package metadata_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func TestLoadPreservesOrderedQueries(t *testing.T) {
 	data, err := loadTestMetadata(t, `{"zeta":{"tag_prefix":"zeta","version_env_var":"VERSION","env":{"VERSION":"first","OTHER":"other","VERSION":"later"},"release_files":["sbin/zeta","conf","sbin/zeta"],"downloads":[{"url":"https://example.invalid/{VERSION}/{OTHER}/{VERSION}","name":"{VERSION}.tar.gz"},{"url":"https://example.invalid/second","name":"second.tar.gz"}]},"alpha":{"env":{"VERSION":"alpha"}},"zeta":{"env":{"VERSION":"duplicate target"}}}`)
 	require.NoError(t, err)
 	var names []string
-	for _, target := range data.Targets {
+	for target := range slices.Values(data.Targets) {
 		names = append(names, target.Name)
 	}
 	require.Equal(t, []string{"zeta", "alpha", "zeta"}, names, "target order")
@@ -56,7 +57,7 @@ func TestTargetFromTag(t *testing.T) {
 	prerelease := metadata.Target{Name: "prerelease", TagPrefix: "nginx", VersionEnvVar: "VERSION", Env: []metadata.Entry{{Key: "VERSION", Value: "1.0.0-rc1"}}}
 	duplicate := base
 	duplicate.Env = []metadata.Entry{base.Env[0], {Key: "DUPLICATE", Value: "second"}}
-	for _, test := range []struct {
+	for test := range slices.Values([]struct {
 		name, tag, wantErr string
 		targets            []metadata.Target
 		index              int
@@ -76,7 +77,7 @@ func TestTargetFromTag(t *testing.T) {
 		{name: "duplicate target name", targets: []metadata.Target{base, duplicate}, tag: "nginx-1.0.0-1", index: 0},
 		{name: "unknown tag", targets: []metadata.Target{{Name: "one", TagPrefix: "nginx"}}, tag: "other-1.0.0-1", wantErr: "unknown tag"},
 		{name: "empty targets", tag: "nginx-1.0.0-1", wantErr: "unknown tag"},
-	} {
+	}) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			data := metadata.Metadata{Targets: test.targets}
@@ -94,7 +95,7 @@ func TestTargetFromTag(t *testing.T) {
 
 func TestLoadRejectsInvalidMetadata(t *testing.T) {
 	t.Parallel()
-	for _, test := range []struct {
+	for test := range slices.Values([]struct {
 		name, input, wantErr string
 	}{
 		{"empty document", `{}`, "non-empty object"},
@@ -105,7 +106,7 @@ func TestLoadRejectsInvalidMetadata(t *testing.T) {
 		{"invalid second download", `{"target":{"downloads":[{"url":"https://example.invalid","name":"source"},false]}}`, "invalid download entry #2"},
 		{"trailing content", `{"target":{}} {}`, "unexpected trailing content"},
 		{"unicode in ignored field", `{"target":{"ignored":"\u0061"}}`, "unsupported unicode escape"},
-	} {
+	}) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			data, err := loadTestMetadata(t, test.input)
@@ -118,13 +119,13 @@ func TestLoadRejectsInvalidMetadata(t *testing.T) {
 func TestDownloadPlaceholderErrors(t *testing.T) {
 	t.Parallel()
 	first := metadata.Download{URL: "{VERSION}", Name: "first"}
-	for _, test := range []struct {
+	for test := range slices.Values([]struct {
 		name, wantErr string
 		downloads     []metadata.Download
 	}{
 		{name: "unknown URL placeholder", downloads: []metadata.Download{{URL: "{MISSING}", Name: "source"}}, wantErr: "downloads[1].url"},
 		{name: "unknown second name placeholder", downloads: []metadata.Download{first, {URL: "{VERSION}", Name: "{MISSING}"}}, wantErr: "downloads[2].name"},
-	} {
+	}) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			target := metadata.Target{Name: "target", Env: []metadata.Entry{{Key: "VERSION", Value: "1"}}, Downloads: test.downloads}

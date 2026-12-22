@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 	manifest, err := metadata.Load("../metadata.json")
 	require.NoError(t, err)
 	versions := make(map[string]string, len(manifest.Targets))
-	for _, target := range manifest.Targets {
+	for target := range slices.Values(manifest.Targets) {
 		version, err := target.OfficialVersion()
 		require.NoError(t, err)
 		versions[target.Name] = version
@@ -27,7 +28,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 	canonical := "httpd-" + versions[httpd]
 	tag := canonical + "-1"
 	fixture := taskFixture{root: "..", env: append(os.Environ(), "METADATA_PATH_OVERRIDE=")}
-	for _, scenario := range []struct {
+	for scenario := range slices.Values([]struct {
 		name, branch, tag, suffix, policy, wantError string
 	}{
 		{name: "main", branch: "main", policy: "manual"},
@@ -38,7 +39,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 		{name: "httpd tag", tag: tag, policy: "on_success"},
 		{name: "httpd canonical tag", tag: canonical, policy: "on_success"},
 		{name: "tag without target", tag: tag, wantError: "release tags require one target"},
-	} {
+	}) {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
 			target := ""
@@ -79,7 +80,7 @@ func TestGitLabPackagePipeline(t *testing.T) {
 			}
 			require.NoError(t, yaml.Unmarshal(stdout, &pipeline))
 			require.Len(t, pipeline.Include, len(packages))
-			for _, item := range pipeline.Include {
+			for item := range slices.Values(pipeline.Include) {
 				input := item.Inputs
 				require.Contains(t, packages, input.Target, "unexpected or duplicate target")
 				require.Equal(t, packages[input.Target], input.Package, input.Target)
@@ -108,7 +109,7 @@ func TestGitLabPackagesAffectedTargets(t *testing.T) {
 	fixture.write(t, "nginx/README.md", []byte("# Notes\n"))
 	docs := commit()
 	mustRunFixtureCommand(t, fixture.command(t, "git", "remote", "add", "origin", fixture.root))
-	for _, scenario := range []struct {
+	for scenario := range slices.Values([]struct {
 		name, base, head, source, target, runner string
 		allTargets                               bool
 	}{
@@ -116,7 +117,7 @@ func TestGitLabPackagesAffectedTargets(t *testing.T) {
 		{name: "documentation only", base: current, head: docs, source: "push"},
 		{name: "manual pipeline", base: current, head: docs, source: "web", allTargets: true},
 		{name: "missing force-push base", base: strings.Repeat("1", 40), head: docs, source: "push", allTargets: true},
-	} {
+	}) {
 		t.Run(scenario.name, func(t *testing.T) {
 			command := fixture.command(t, "sh", ".gitlab/ci/render-package-pipeline.sh")
 			command.Env = append(command.Env,
@@ -140,7 +141,7 @@ func TestGitLabPackagesAffectedTargets(t *testing.T) {
 				} `yaml:"no-affected-packages"`
 			}
 			require.NoError(t, yaml.Unmarshal(stdout, &pipeline))
-			for _, item := range pipeline.Include {
+			for item := range slices.Values(pipeline.Include) {
 				require.Equal(t, "manual", item.Inputs.Policy)
 				require.Empty(t, item.Inputs.ReleaseTag)
 				if scenario.runner == "" {
@@ -219,7 +220,7 @@ case "$3" in
   *) exit 94 ;;
 esac
 `))
-		for _, binary := range []string{"su-exec", "go"} {
+		for binary := range slices.Values([]string{"su-exec", "go"}) {
 			require.NoError(t, os.Chmod(filepath.Join(fixture.root, "bin", binary), 0700))
 		}
 		command := fixture.command(t, "sh", "-ec", strings.Join(job[build].Script, "\n"))
@@ -232,7 +233,7 @@ esac
 		require.FileExists(t, filepath.Join(fixture.root, "dist/packages/nginx-nginx-1-musl.tgz"))
 	})
 
-	for _, row := range []struct {
+	for row := range slices.Values([]struct {
 		name, ciTag, componentTag, publishExit, diagnostic string
 		annotated, stale, publish, brokenArchive           bool
 	}{
@@ -242,7 +243,7 @@ esac
 		{name: "annotated ref", ciTag: "nginx-1", componentTag: "nginx-1", annotated: true, publish: true},
 		{name: "missing musl checksum", ciTag: "nginx-1", componentTag: "nginx-1", brokenArchive: true, diagnostic: "nginx-nginx-1-musl.tgz.sha256"},
 		{name: "lightweight ref with failed upload", ciTag: "nginx-1", componentTag: "nginx-1", publishExit: "17", publish: true},
-	} {
+	}) {
 		t.Run(row.name, func(t *testing.T) {
 			fixture := newTaskFixture(t)
 			mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "Base"))
@@ -286,7 +287,7 @@ esac
 			if row.brokenArchive {
 				files = files[:len(files)-1]
 			}
-			for _, filename := range files {
+			for filename := range slices.Values(files) {
 				fixture.write(t, "dist/packages/"+filename, []byte(filename))
 			}
 
@@ -314,7 +315,7 @@ esac
 				require.Equal(t, "dist/packages/nginx-nginx-1.tgz\ndist/packages/nginx-nginx-1-musl.tgz\n", string(probes))
 			} else {
 				require.NoFileExists(t, filepath.Join(fixture.root, "publisher"))
-				for _, filename := range files {
+				for filename := range slices.Values(files) {
 					content, err := os.ReadFile(filepath.Join(fixture.root, "dist/packages", filename))
 					require.NoError(t, err)
 					require.Equal(t, filename, string(content))

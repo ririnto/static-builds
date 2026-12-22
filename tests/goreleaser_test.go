@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,26 +22,26 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 	const archive = "dist/packages/node-exporter-" + tag + ".tgz"
 	fixture := newTaskFixture(t, ".goreleaser.yaml", "metadata.json")
 	fixture.env = append(fixture.env, "TAG="+tag)
-	for _, dir := range []string{"cmd/metadata", "internal/metadata"} {
+	for dir := range slices.Values([]string{"cmd/metadata", "internal/metadata"}) {
 		require.NoError(t, os.CopyFS(filepath.Join(fixture.root, dir), os.DirFS(filepath.Join("..", dir))))
 	}
-	for _, name := range []string{"LICENSE", "NOTICE", "bin/node_exporter"} {
+	for name := range slices.Values([]string{"LICENSE", "NOTICE", "bin/node_exporter"}) {
 		fixture.write(t, "dist/node-exporter/"+name, []byte("fixture payload"))
 	}
 	mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture", "--allow-empty"))
 	snapshot := []string{"--clean", "--snapshot", "--skip=publish,validate"}
-	for _, test := range []struct {
+	for test := range slices.Values([]struct {
 		name string
 		args []string
 	}{
 		{"release options without subcommand", snapshot},
 		{"global option before release", append([]string{"--verbose", "release"}, snapshot...)},
-	} {
+	}) {
 		t.Run(test.name, func(t *testing.T) {
 			output, err := fixture.task(t, append([]string{"goreleaser", "--", "node-exporter"}, test.args...)...).CombinedOutput()
 			require.Error(t, err, "%s", output)
 			require.Contains(t, string(output), "Pass global options after the command")
-			for _, name := range []string{archive, archive + ".sha256"} {
+			for name := range slices.Values([]string{archive, archive + ".sha256"}) {
 				_, err := os.Lstat(filepath.Join(fixture.root, name))
 				require.ErrorIs(t, err, os.ErrNotExist, "%s", name)
 			}
@@ -56,7 +57,7 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		"nginx-upstream-healthcheck":{"version_env_var":"VERSION","env":{"VERSION":"1.30.7"},"release_files":["sbin/nginx"]},
 		"node-exporter":{"version_env_var":"VERSION","env":{"VERSION":"1.13.1"},"release_files":["bin/node_exporter","LICENSE","NOTICE"]}
 	}`))
-	for _, dir := range []string{"cmd/metadata", "internal/metadata"} {
+	for dir := range slices.Values([]string{"cmd/metadata", "internal/metadata"}) {
 		require.NoError(t, os.CopyFS(filepath.Join(fixture.root, dir), os.DirFS(filepath.Join("..", dir))))
 	}
 	mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture", "--allow-empty"))
@@ -82,16 +83,16 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		_, _ = w.Write([]byte("{}"))
 	}))
 	t.Cleanup(server.Close)
-	for _, release := range []struct {
+	for release := range slices.Values([]struct {
 		target, version string
 		files           []string
 	}{
 		{"nginx", "1.30.7", []string{"sbin/nginx"}},
 		{"nginx-upstream-healthcheck", "1.30.7", []string{"sbin/nginx"}},
 		{"node-exporter", "1.13.1", []string{"bin/node_exporter", "LICENSE", "NOTICE"}},
-	} {
+	}) {
 		tag := release.target + "-" + release.version + "-1"
-		for _, name := range release.files {
+		for name := range slices.Values(release.files) {
 			fixture.write(t, "dist/"+release.target+"/"+name, []byte("fixture for "+release.target+"/"+name))
 		}
 		snapshot := fixture.task(t, "goreleaser", "--", release.target, "release", "--clean", "--snapshot", "--skip=publish,validate")

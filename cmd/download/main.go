@@ -87,7 +87,7 @@ func download(ctx context.Context, url, destination string) (err error) {
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
+	for entry := range slices.Values(entries) {
 		if strings.HasPrefix(entry.Name(), filepath.Base(destination)+".tmp.") {
 			if err := os.Remove(filepath.Join(filepath.Dir(destination), entry.Name())); err != nil {
 				return err

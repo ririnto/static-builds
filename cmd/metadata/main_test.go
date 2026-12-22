@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,7 +34,7 @@ func TestManifestQueries(t *testing.T) {
 		return cmd
 	}
 
-	for _, test := range []struct{ query, argument, want string }{
+	for test := range slices.Values([]struct{ query, argument, want string }{
 		{"get-env", "healthcheck", "NGINX_VERSION=1.30.6\nSECOND=ordered\n"},
 		{"get-official-version", "healthcheck", "1.30.6\n"},
 		{"get-tag-prefix", "healthcheck", "nginx-healthcheck\n"},
@@ -41,7 +42,7 @@ func TestManifestQueries(t *testing.T) {
 		{"get-target-from-tag", "nginx-healthcheck-1.30.6-0.2.7-1", "healthcheck\n"},
 		{"get-release-files", "healthcheck", "sbin/nginx\nconf\n"},
 		{"get-downloads", "healthcheck", "https://example.invalid/nginx-1.30.6.tar.gz\tnginx-1.30.6.tar.gz\n"},
-	} {
+	}) {
 		t.Run(test.query, func(t *testing.T) {
 			t.Parallel()
 			args := []string{test.query, test.argument}
@@ -72,7 +73,7 @@ func TestManifestQueries(t *testing.T) {
 		const healthcheck = "nginx-healthcheck-local.tgz"
 		valid := releaseArchive(t, "bin/tool", "LICENSE")
 		incomplete := releaseArchive(t, "bin/tool")
-		for _, test := range []struct {
+		for test := range slices.Values([]struct {
 			name, target, filename, metadata, checksum, wantError string
 			omitChecksum                                          bool
 			payload                                               []byte
@@ -106,7 +107,7 @@ func TestManifestQueries(t *testing.T) {
 			{name: "extra argument", args: []string{"verify-release", "nginx", filename, "extra"}, wantError: "extra"},
 			{name: "missing archive argument", args: []string{"verify-release", "nginx"}, wantError: "usage: metadata verify-release"},
 			{name: "extra query argument", args: []string{"get-env", "nginx", filename}, wantError: "unexpected archive argument"},
-		} {
+		}) {
 			t.Run(test.name, func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
@@ -148,7 +149,7 @@ func releaseArchive(t *testing.T, names ...string) []byte {
 	var archive bytes.Buffer
 	gzipWriter := gzip.NewWriter(&archive)
 	tarWriter := tar.NewWriter(gzipWriter)
-	for _, name := range names {
+	for name := range slices.Values(names) {
 		data := []byte(name)
 		require.NoError(t, tarWriter.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: int64(len(data)), Typeflag: tar.TypeReg}))
 		_, err := tarWriter.Write(data)

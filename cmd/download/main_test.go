@@ -149,7 +149,7 @@ func (f downloadFixture) execute(p *downloadProcess, fails bool, diagnostics ...
 	} else {
 		require.NoError(f.t, err, "download failed\n%s", output)
 	}
-	for _, text := range diagnostics {
+	for text := range slices.Values(diagnostics) {
 		require.Contains(f.t, string(output), text, "download output")
 	}
 }
@@ -266,7 +266,7 @@ func TestTargetDownloadsAreIndependent(t *testing.T) {
 	f.execute(f.command([]string{"other"}, "DOWNLOAD_TEST_CONTENT=other source"), false)
 	f.write("proceed", "go\n", 0600)
 	f.wait(first, 0)
-	for _, target := range []string{"fixture", "other"} {
+	for target := range slices.Values([]string{"fixture", "other"}) {
 		f.execute(f.command([]string{target}, "DOWNLOAD_TEST_CONTENT=unexpected replacement"), false)
 	}
 	f.published(source, request+request)
@@ -287,10 +287,10 @@ func TestConcurrentDownloads(t *testing.T) {
 func checkRefresh(t *testing.T, replacement string, concurrent bool) {
 	t.Helper()
 	change := "DOWNLOAD_TEST_CONTENT=" + replacement
-	for _, tc := range []struct{ url, archive, requests string }{
+	for tc := range slices.Values([]struct{ url, archive, requests string }{
 		{releaseURL, source, request},
 		{branchURL, replacement, request + request},
-	} {
+	}) {
 		t.Run(fmt.Sprintf("branch=%t", tc.url == branchURL), func(t *testing.T) {
 			t.Parallel()
 			f := newDownloadFixture(t, tc.url)
@@ -338,12 +338,12 @@ func (f downloadFixture) awaitReleasedLock() {
 
 func TestDownloadRejectsEmptySourceFields(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, url, archive, field string }{
+	for tc := range slices.Values([]struct{ name, url, archive, field string }{
 		{"empty URL", "", "other.tar.gz", "url"},
 		{"empty name", "https://example.invalid/other", "", "name"},
 		{"URL renders empty", "{EMPTY}", "other.tar.gz", "url"},
 		{"name renders empty", "https://example.invalid/other", "{EMPTY}", "name"},
-	} {
+	}) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newDownloadFixture(t, releaseURL)
@@ -357,7 +357,7 @@ func TestDownloadRejectsEmptySourceFields(t *testing.T) {
 
 func TestDownloadRetry(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
+	for tc := range slices.Values([]struct {
 		result, url, requests string
 		failedRefresh         bool
 	}{
@@ -365,7 +365,7 @@ func TestDownloadRetry(t *testing.T) {
 		{"empty-first", releaseURL, request + request, false},
 		{"failure", branchURL, request + request + request, true},
 		{"empty", branchURL, request + request + request, true},
-	} {
+	}) {
 		t.Run(tc.result, func(t *testing.T) {
 			t.Parallel()
 			f := newDownloadFixture(t, tc.url)
@@ -390,12 +390,12 @@ func TestDownloadMaxTime(t *testing.T) {
 		{"submillisecond", maxTimeEnv + "0.0009", ""}, {"fractional", maxTimeEnv + "0.250", "0.250"},
 		{"default", maxTimeEnv, "300"}, {"default unset", "", "300"},
 	}
-	for _, transport := range []struct{ name, executable, script string }{
+	for transport := range slices.Values([]struct{ name, executable, script string }{
 		{"curl", "curl", fakeCurl}, {"wget", "timeout", fakeTimeout},
-	} {
+	}) {
 		t.Run(transport.name, func(t *testing.T) {
 			t.Parallel()
-			for _, tc := range cases {
+			for tc := range slices.Values(cases) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					const previous = "previous source"
@@ -427,7 +427,7 @@ func TestDownloadMaxTime(t *testing.T) {
 
 func TestInterruptedDownloadCanRerun(t *testing.T) {
 	t.Parallel()
-	for _, signal := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
+	for signal := range slices.Values([]syscall.Signal{syscall.SIGTERM, syscall.SIGKILL}) {
 		t.Run(signal.String(), func(t *testing.T) {
 			t.Parallel()
 			f := newDownloadFixture(t, branchURL)
@@ -452,7 +452,7 @@ func TestTargetRequired(t *testing.T) {
 
 func TestAbandonedPartialCleanup(t *testing.T) {
 	t.Parallel()
-	for _, blocked := range []bool{false, true} {
+	for blocked := range slices.Values([]bool{false, true}) {
 		t.Run(fmt.Sprintf("blocked=%t", blocked), func(t *testing.T) {
 			t.Parallel()
 			f := newDownloadFixture(t, releaseURL)
@@ -507,7 +507,7 @@ func TestDownloadRedirectPolicy(t *testing.T) {
 		{"wget", "downgrade refused", "downgrade", 1, true},
 		{"unsupported wget", "unsupported policy", "direct", 0, true},
 	}
-	for _, transport := range []string{"curl", "wget"} {
+	for transport := range slices.Values([]string{"curl", "wget"}) {
 		t.Run(transport, func(t *testing.T) {
 			t.Parallel()
 			path := t.TempDir()
@@ -532,7 +532,7 @@ func TestDownloadRedirectPolicy(t *testing.T) {
 					policy = "unsupported wget"
 				}
 			}
-			for _, tc := range rows {
+			for tc := range slices.Values(rows) {
 				if tc.policy == policy || (tc.policy == "" && policy == transport) {
 					t.Run(tc.name, func(t *testing.T) {
 						t.Parallel()
@@ -564,13 +564,13 @@ func checkDownloadRedirect(t *testing.T, transport, path string, tc redirectCase
 	}))
 	t.Cleanup(clear.Close)
 	routes := http.NewServeMux()
-	for _, hop := range []struct{ from, to string }{
+	for hop := range slices.Values([]struct{ from, to string }{
 		{branchPath + "https", "/hop/https"}, {branchPath + "downgrade", "/hop/downgrade"},
 		{"/hop/https", "/archive"}, {"/hop/downgrade", clear.URL + "/archive"},
-	} {
+	}) {
 		routes.Handle(hop.from, http.RedirectHandler(hop.to, http.StatusFound))
 	}
-	for _, path := range []string{branchPath + "direct", "/archive"} {
+	for path := range slices.Values([]string{branchPath + "direct", "/archive"}) {
 		routes.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(downloaded)) })
 	}
 	routes.HandleFunc(branchPath+"incomplete", func(w http.ResponseWriter, _ *http.Request) {
