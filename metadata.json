@@ -233,7 +233,7 @@
       "CENTOS_VERIFY_IMAGE": "centos:7.9.2009",
       "ALPINE_VERIFY_IMAGE": "alpine:3.23.8",
       "GLIBC_MAX_LINUX_ABI": "3.10.0",
-      "VECTOR_VERSION": "0.62.0"
+      "VECTOR_VERSION": "0.64.0"
     },
     "downloads": [
       {
