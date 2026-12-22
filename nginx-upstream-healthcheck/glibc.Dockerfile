@@ -114,9 +114,9 @@ FROM ${ALPINE_VERIFY_IMAGE} AS verify-alpine
 ARG TARGETARCH
 ARG TARGET_PREFIX
 RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apk-${TARGETARCH},sharing=locked,target=/var/cache/apk \
-    apk add strace
+    apk add coreutils strace
 COPY --from=verify-centos ${TARGET_PREFIX} ${TARGET_PREFIX}
-RUN --network=none timeout -k 5 30 strace -e trace=execve "${TARGET_PREFIX}/sbin/nginx" -V
+RUN --network=none timeout --kill-after=5s 30s strace -e trace=execve "${TARGET_PREFIX}/sbin/nginx" -V
 
 FROM scratch
 
