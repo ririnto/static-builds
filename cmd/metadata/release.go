@@ -13,12 +13,13 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"slices"
 	"strings"
 )
 
 func verifyArchive(archive string, files []string) (err error) {
 	expected := make(map[string]struct{}, len(files))
-	for _, file := range files {
+	for file := range slices.Values(files) {
 		if file == "." || !fs.ValidPath(file) {
 			return fmt.Errorf("%q: invalid release metadata path %q", archive, file)
 		}
@@ -51,7 +52,7 @@ func verifyArchive(archive string, files []string) (err error) {
 		return fmt.Errorf("%q: %w", archive, contentsErr)
 	}
 
-	for _, name := range files {
+	for name := range slices.Values(files) {
 		if _, exists := seen[name]; !exists {
 			return fmt.Errorf("%q: missing archive member %q", archive, name)
 		}

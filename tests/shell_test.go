@@ -20,7 +20,7 @@ func newTaskFixture(t *testing.T, files ...string) taskFixture {
 	t.Helper()
 	env := slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "GIT_") })
 	fixture := taskFixture{t.TempDir(), append(env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "METADATA_PATH_OVERRIDE=")}
-	for _, name := range append([]string{"Taskfile.yaml", "go.mod", "go.sum"}, files...) {
+	for name := range slices.Values(append([]string{"Taskfile.yaml", "go.mod", "go.sum"}, files...)) {
 		source, err := os.ReadFile(filepath.Join("..", name))
 		require.NoError(t, err)
 		fixture.write(t, name, source)
