@@ -50,7 +50,8 @@ BUILDKIT_PLATFORM=linux/arm64 go tool task build:glibc -- dnsmasq \
   --output type=local,dest=.out/dnsmasq-glibc
 ```
 
-The build verifies the ELF type, static linkage, and startup in the UBI 10 and CentOS images selected by `metadata.json`.
+The build checks the ELF type and static linkage in UBI 10 and CentOS.
+It also runs `dnsmasq -v` in both images and in Alpine using the image tags in [metadata.json](../metadata.json).
 These checks do not establish compatibility with older host kernels or NSS configurations that load external modules.
 
 ## Runtime Introspection Output

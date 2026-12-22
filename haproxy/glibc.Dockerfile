@@ -1,6 +1,7 @@
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
+ARG ALPINE_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 ARG HARDENING_CFLAGS="-O2 -pipe -fPIC -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -ftrivial-auto-var-init=zero"
 
@@ -261,10 +262,18 @@ RUN features=$(timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/haproxy
     printf '%s\n' "$features" && \
     printf '%s\n' "$features" | grep -Eq '^Feature list :.*[[:space:]]\+THREAD([[:space:]]|$)'
 
+FROM ${ALPINE_VERIFY_IMAGE} AS verify-alpine
+ARG TARGETARCH
+ARG TARGET_PREFIX
+RUN --mount=type=cache,id=haproxy-glibc-apk-${TARGETARCH},sharing=locked,target=/var/cache/apk \
+    apk add coreutils strace
+COPY --from=verify-centos ${TARGET_PREFIX} ${TARGET_PREFIX}
+RUN --network=none timeout --kill-after=5s 30s strace -e trace=execve "${TARGET_PREFIX}/sbin/haproxy" -vv
+
 FROM scratch
 
 ARG TARGET_PREFIX
 
-COPY --from=verify-centos ${TARGET_PREFIX} .
+COPY --from=verify-alpine ${TARGET_PREFIX} .
 EXPOSE 80 443
 ENTRYPOINT ["./sbin/haproxy"]
