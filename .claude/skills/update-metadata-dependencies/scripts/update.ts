@@ -103,7 +103,8 @@ const checkUpgrade = (
   old: string,
   next: string,
   lane: string,
-  kind: string
+  kind: string,
+  channel: string
 ) => {
   const before = releaseNumber(old, kind);
   const after = releaseNumber(next, kind);
@@ -114,8 +115,11 @@ const checkUpgrade = (
   ) {
     throw new Error("The image repository and variant must not change");
   }
+  const stableSource = kind === "source" && channel === "stable";
+  const boundary = stableSource && lane === "rolling" ? [] : lane.split(".");
   if (
-    ![before.number, after.number, lane].every((value) => numeric.test(value))
+    ![before.number, after.number].every((value) => numeric.test(value)) ||
+    (boundary.length > 0 && !numeric.test(lane))
   ) {
     throw new Error(
       "Only stable numeric releases in an explicit lane are supported"
@@ -123,11 +127,11 @@ const checkUpgrade = (
   }
   const previous = before.number.split(".");
   const candidate = after.number.split(".");
-  const boundary = lane.split(".");
-  const expectedLaneLength = Math.min(2, previous.length - 1);
+  const maximumLaneLength = Math.min(2, previous.length - 1);
   if (
-    expectedLaneLength < 1 ||
-    boundary.length !== expectedLaneLength ||
+    maximumLaneLength < 1 ||
+    boundary.length > maximumLaneLength ||
+    (!stableSource && boundary.length !== maximumLaneLength) ||
     previous.length !== candidate.length ||
     boundary.some(
       (part, index) => part !== previous[index] || part !== candidate[index]
@@ -193,7 +197,7 @@ const readPlan = (file: string) => {
   const release = https(member(evidence, "release"));
   const artifacts = uniqueStrings(evidence.artifacts, "artifact").map(https);
   const targets = uniqueStrings(plan.targets, "target").toSorted();
-  checkUpgrade(old, next, lane, kind);
+  checkUpgrade(old, next, lane, kind, channel);
   return {
     kind,
     key,
@@ -247,6 +251,10 @@ const run = () => {
       Object.hasOwn(metadata, target) ? metadata[target] : undefined
     );
     const env = object(row.env);
+    const seriesKey = `${key}_SERIES`;
+    if (Object.hasOwn(env, seriesKey) && member(env, seriesKey) !== plan.lane) {
+      throw new Error(`Keep the declared release series for ${target}.${key}`);
+    }
     if (member(env, key) !== old) {
       throw new Error(`Stale pin for ${target}.${key}`);
     }

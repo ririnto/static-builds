@@ -301,3 +301,63 @@ await test("updates coupled UBI 10 minimal build revisions only within the same 
   assert.equal(result.status, 0, result.stderr);
   assert.equal(contents(), source.replaceAll(old, next));
 });
+
+await test("uses the reviewed stable source lane without broadening fixed lanes", () => {
+  using temp = mkdtempDisposableSync(
+    path.join(tmpdir(), "metadata-update-test-")
+  );
+  for (const [old, next, lane] of [
+    ["1.11.1", "1.12.0", "1"],
+    ["0.62.0", "0.64.0", "0"],
+    ["36.2", "37.1", "rolling"]
+  ]) {
+    const source = metadata.replaceAll("3.4.8", old);
+    const { contents, run } = fixture(temp.path, source);
+    const stable = {
+      ...plan,
+      old,
+      next,
+      lane,
+      channel: "stable",
+      evidence: {
+        ...evidence,
+        artifacts: [`https://project.example/source-${next}.tgz`]
+      }
+    };
+    assert.equal(run({ ...stable, channel: "lts" }, true).status, 1);
+    assert.equal(contents(), source);
+    const result = run(stable, true);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(
+      contents(),
+      source
+        .replace(`"${old}"`, `"${next}"`)
+        .replace(
+          `"second": { "env": { "SERVICE_VERSION": "${old}"`,
+          `"second": { "env": { "SERVICE_VERSION": "${next}"`
+        )
+    );
+  }
+  const fixed = metadata.replaceAll(
+    '"SERVICE_VERSION": "3.4.8"',
+    '"SERVICE_VERSION": "3.4.8", "SERVICE_VERSION_SERIES": "3.4"'
+  );
+  const { contents, run } = fixture(temp.path, fixed);
+  const broader = {
+    ...plan,
+    next: "3.5.0",
+    lane: "rolling",
+    channel: "stable",
+    evidence: {
+      ...evidence,
+      artifacts: ["https://project.example/source-3.5.0.tgz"]
+    }
+  };
+  assert.equal(run(broader, true).status, 1);
+  assert.equal(contents(), fixed);
+  assert.equal(
+    run({ ...image, lane: "rolling", channel: "stable" }, true).status,
+    1
+  );
+  assert.equal(contents(), fixed);
+});
