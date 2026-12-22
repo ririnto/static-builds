@@ -7,7 +7,7 @@
   },
   "include": ["**/*", "**/.*/**/*", "**/.*", "**/.*/**/.*"],
   "exclude": [
-    ".agents/skills/**",
+    ".agents/skills/formal-verification",
     ".claude/skills/formal-verification",
     ".claude/worktrees",
     "**/.cache",
