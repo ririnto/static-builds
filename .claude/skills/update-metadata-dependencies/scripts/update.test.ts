@@ -270,3 +270,34 @@ await test("requires all targets that share the old image pin even without downl
   assert.equal(result.status, 0, result.stderr);
   assert.equal(contents(), source.replaceAll("alpine:3.23.8", "alpine:3.23.9"));
 });
+
+await test("updates coupled UBI 10 minimal build revisions only within the same lane", () => {
+  using temp = mkdtempDisposableSync(
+    path.join(tmpdir(), "metadata-update-test-")
+  );
+  const old = "redhat/ubi10-minimal:10.3-99";
+  const next = "redhat/ubi10-minimal:10.3-100";
+  const key = "UBI10_VERIFY_IMAGE";
+  const targets = ["first", "second"];
+  const source = JSON.stringify(
+    Object.fromEntries(
+      targets.map((target) => [target, { env: { [key]: old } }])
+    )
+  );
+  const ubi = { ...image, key, old, next, lane: "10.3", targets };
+  const { contents, run } = fixture(temp.path, source);
+  for (const settings of [
+    { ...ubi, next: "redhat/ubi10-minimal:10.4-100" },
+    { ...ubi, next: "redhat/ubi10-minimal:10.3-100-source" },
+    { ...ubi, next: "redhat/ubi10-minimal:10.3.100" },
+    { ...ubi, next: "redhat/ubi10-minimal:10.3-98" },
+    { ...ubi, old: "redhat/ubi10-minimal:10.3-98" },
+    { ...ubi, targets: ["first"] }
+  ]) {
+    assert.equal(run(settings, true).status, 1);
+    assert.equal(contents(), source);
+  }
+  const result = run(ubi, true);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(contents(), source.replaceAll(old, next));
+});
