@@ -1,6 +1,7 @@
 ARG GLIBC_BUILD_IMAGE
 ARG UBI10_VERIFY_IMAGE
 ARG CENTOS_VERIFY_IMAGE
+ARG ALPINE_VERIFY_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
 FROM ${GLIBC_BUILD_IMAGE} AS build
@@ -68,11 +69,19 @@ RUN readelf -l "${TARGET_PREFIX}/bin/monit" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/monit" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/monit" -V
 
+FROM ${ALPINE_VERIFY_IMAGE} AS verify-alpine
+ARG TARGETARCH
+ARG TARGET_PREFIX
+RUN --mount=type=cache,id=monit-glibc-apk-${TARGETARCH},sharing=locked,target=/var/cache/apk \
+    apk add strace
+COPY --from=verify-centos ${TARGET_PREFIX} ${TARGET_PREFIX}
+RUN --network=none timeout -k 5 30 strace -e trace=execve "${TARGET_PREFIX}/bin/monit" -V
+
 FROM scratch
 
 ARG TARGET_PREFIX
 
-COPY --from=verify-centos ${TARGET_PREFIX} .
+COPY --from=verify-alpine ${TARGET_PREFIX} .
 EXPOSE 2812
 ENTRYPOINT ["./bin/monit"]
 CMD ["-I"]

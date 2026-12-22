@@ -219,7 +219,9 @@ go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
 
 The verifier rejects ELF files that need a dynamic loader or shared libraries.
 For glibc binaries, it also checks the GNU ABI against the kernel baseline in [metadata.json](metadata.json).
-A CentOS 7 container exercises its user space on the host kernel.
+Each glibc build runs the executable's version command under `strace` in UBI 10, CentOS 7 and Alpine before copying the files into the final image.
+The Alpine stage runs that command without network access or a glibc compatibility package.
+These checks exercise startup on the host kernel, not service traffic or external name service modules.
 The [glibc build checks](.github/workflows/check-glibc.yml) upload OCI image archives without publishing them.
 
 ## Developer Guide
