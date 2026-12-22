@@ -79,6 +79,7 @@ This example uses hypothetical version and evidence URLs and is not a proposed u
 - The tool checks input uniqueness, exact current pins, numeric order, lane and image identity, source URLs, and coupled entries.
 - Use the first two numeric components for three-component or longer versions and the first component for two-component versions.
 - Do not use the two-component case unless upstream evidence explicitly establishes its major lane.
+- For the official `redhat/ubi10-minimal` build tags in the `10.<minor>-<build>` form, keep the `10.<minor>` lane and compare the numeric build revisions.
 - The tool does not fetch evidence or infer support, latest release, archive availability, or registry platform coverage.
 - Leave a pin unchanged if evidence or the version format cannot support a reviewed plan.
 

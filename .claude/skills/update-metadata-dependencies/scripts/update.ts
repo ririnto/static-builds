@@ -79,6 +79,19 @@ const releaseNumber = (pin: string, kind: string) => {
   ) {
     throw new Error("Prerelease image tags are not supported");
   }
+  if (
+    groups.image === "redhat/ubi10-minimal" &&
+    /^10\.[0-9]+$/u.test(groups.number) &&
+    groups.variant !== undefined &&
+    /^-[1-9][0-9]*$/u.test(groups.variant)
+  ) {
+    return {
+      number: `${groups.number}.${groups.variant.slice(1)}`,
+      image: groups.image,
+      format: "ubi-build-revision",
+      variant: undefined
+    };
+  }
   return {
     number: groups.number,
     image: groups.image,
@@ -94,7 +107,11 @@ const checkUpgrade = (
 ) => {
   const before = releaseNumber(old, kind);
   const after = releaseNumber(next, kind);
-  if (before.image !== after.image || before.variant !== after.variant) {
+  if (
+    before.image !== after.image ||
+    before.variant !== after.variant ||
+    before.format !== after.format
+  ) {
     throw new Error("The image repository and variant must not change");
   }
   if (
