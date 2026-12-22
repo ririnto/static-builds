@@ -95,7 +95,8 @@ Run each type check in its own project.
 - `pnpm --filter @static-builds/formal-verification check:typecheck` covers the [formal verification package](../.claude/skills/formal-verification/tsconfig.json).
 
 Keep hidden directories in both projects' discovery paths.
-The root excludes the verification package and the `.agents/skills` symlink to avoid checking the same files twice.
+The root includes both skill paths and TypeScript deduplicates the symlinked files.
+The root excludes only the formal verification package from both paths because it has its own project.
 
 Use `pnpm check:ultracite` for type-aware lint and formatting.
 See the [lint configuration](../oxlint.config.ts) for the preset and [local plugins](../plugins).
