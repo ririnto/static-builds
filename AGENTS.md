@@ -13,7 +13,8 @@
 ## Tooling decisions
 
 - Keep contributor checks independent of target builds and runtime verification harnesses.
-- Preserve complete contributor checks in both commit and push hooks, including failure propagation.
+- Keep Git hooks fast and propagate failures.
+  Run the full contributor checks with `pnpm check` or through CI.
 - Use existing verification entrypoints rather than adding a test framework.
 - Do not duplicate upstream tool behavior in repository-owned checks or test assertions.
 - Keep custom Go commands limited to source download and manifest queries.
