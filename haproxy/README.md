@@ -11,7 +11,7 @@ The Linux profile includes epoll, transparent proxying, splice, shared memory, T
 Both profiles enable threads in HAProxy (`USE_THREAD=1`) and the OpenTelemetry C wrapper (`ENABLE_THREADS=ON`).
 Both use native pthread locks.
 The musl arm64 build uses static PIE.
-The musl amd64 build uses `-static -no-pie` because the threaded static PIE crashes during `haproxy -vv`.
+The musl amd64 build uses `-no-pie -static` because the threaded static PIE crashes during `haproxy -vv`.
 This keeps the executable's load address fixed on musl amd64.
 The glibc build uses `closefrom()` to close file descriptors.
 

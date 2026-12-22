@@ -186,8 +186,8 @@ ADD ".cache/downloads/haproxy/haproxy-${HAPROXY_VERSION}.tar.gz" /build/
 ADD ".cache/downloads/haproxy/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}.tar.gz" /build/
 COPY --from=otel-cpp /opt /opt
 WORKDIR "/build/haproxy-${HAPROXY_VERSION}"
-RUN pie_flag=-static-pie; \
-    if [ "$TARGETARCH" = amd64 ]; then pie_flag=-no-pie; fi; \
+RUN LDFLAGS=-static-pie; \
+    if [ "$TARGETARCH" = amd64 ]; then LDFLAGS=-no-pie; fi; \
     PKG_CONFIG_PATH=/opt/lib/pkgconfig make "-j$(nproc)" \
     TARGET=linux-musl \
     EXTRA_MAKE="/build/haproxy-opentelemetry-${HAPROXY_OTEL_ADDON_VERSION}" \
@@ -222,7 +222,7 @@ RUN pie_flag=-static-pie; \
     USE_PROMEX=1 \
     USE_LIBATOMIC=1 \
     OPT_CFLAGS="-O2 -pipe -fPIE -fstack-protector-strong -fstack-clash-protection -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -fno-strict-overflow -fno-strict-aliasing -ftrivial-auto-var-init=zero -Wformat -Wformat=2 -Werror=format-security" \
-    LDFLAGS="-static $pie_flag -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed -Wl,--gc-sections" \
+    LDFLAGS="$LDFLAGS -static -static-libgcc -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack -Wl,-z,separate-code -Wl,--as-needed -Wl,--gc-sections" \
     ADDLIB="$(pkg-config --libs --static libcurl)" \
     OTEL_LDFLAGS="-Wl,--start-group $(PKG_CONFIG_PATH=/opt/lib/pkgconfig pkg-config --libs --static opentelemetry-c-wrapper opentelemetry_instrumentation_scope opentelemetry_otlp_common) -Wl,--end-group" \
     OTEL_STATIC=1 \
