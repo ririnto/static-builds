@@ -77,8 +77,9 @@ This example uses hypothetical version and evidence URLs and is not a proposed u
 - For a source plan, use the exact rendered URLs for every affected download in `artifacts`.
 - For an image plan, use the official registry links for the reviewed fixed tag and platform variants in `artifacts`.
 - The tool checks input uniqueness, exact current pins, numeric order, lane and image identity, source URLs, and coupled entries.
-- Use the first two numeric components for three-component or longer versions and the first component for two-component versions.
-- Do not use the two-component case unless upstream evidence explicitly establishes its major lane.
+- For fixed LTS and image lanes, use the first two numeric components for three-component or longer versions and the first component for two-component versions.
+- For stable sources, select the numeric prefix supported by upstream, or `rolling` when upstream supports the current release rather than a fixed numeric series.
+- Keep an explicitly declared version series and review the intervening release notes before updating across minor or major versions.
 - For the official `redhat/ubi10-minimal` build tags in the `10.<minor>-<build>` form, keep the `10.<minor>` lane and compare the numeric build revisions.
 - The tool does not fetch evidence or infer support, latest release, archive availability, or registry platform coverage.
 - Leave a pin unchanged if evidence or the version format cannot support a reviewed plan.
