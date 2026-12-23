@@ -2,7 +2,7 @@ packages:
   - .claude/skills/formal-verification
 
 catalog:
-  "@oxlint/plugins": ^1.98.0
+  "@oxlint/plugins": ^1.99.0
   "@tlaplus-plugin/cli": ^1.8.0-2026.12.21.1
   "@tsconfig/node-lts": ^24.0.1
   "@types/node": ^24.19.5
@@ -10,12 +10,12 @@ catalog:
   markdownlint: ^0.42.2
   markdownlint-cli2: ^0.25.0
   npm-run-all2: ^9.1.0
-  oxfmt: ^0.83.0
-  oxlint: ^1.98.0
+  oxfmt: ^0.84.0
+  oxlint: ^1.99.0
   pele: ^1.13.0
   tsrs: ^7.1.0
   typescript: ^7.1.2
-  ultracite: ^8.4.0
+  ultracite: ^8.4.1
   yaml: ^2.9.1
 
 minimumReleaseAgeExclude:
