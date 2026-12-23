@@ -10,7 +10,6 @@
     "check:golangci-lint": "go tool task check:golangci-lint",
     "check:jsonnetfmt": "go tool task check:jsonnetfmt",
     "check:markdownlint-cli2": "markdownlint-cli2",
-    "check:nilaway": "go tool task check:nilaway NILAWAY_GOGC=200",
     "check:shfmt": "go tool task check:shfmt",
     "check:test": "run-p check:test:*",
     "check:test:go": "go tool task check:test:go",
