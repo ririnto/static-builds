@@ -89,7 +89,7 @@ jobs:
           BUILD_TARGET: ${{ matrix.target }}
         run: |-
           go tool task goreleaser -- "$BUILD_TARGET" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
-          go tool task manifest -- verify-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG-musl.tgz"
+          go tool task manifest -- check-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG-musl.tgz"
 
       - name: Upload release package
         uses: actions/upload-artifact@v7

@@ -83,7 +83,7 @@ jobs:
       - name: Package without publishing
         run: |-
           go tool task goreleaser -- "$BUILD_TARGET" release --clean --snapshot --verbose --timeout=6h --skip=publish,validate
-          go tool task manifest -- verify-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG.tgz"
+          go tool task manifest -- check-release "$BUILD_TARGET" "dist/packages/$BUILD_TARGET-$TAG.tgz"
 
       - name: Upload glibc image and package
         uses: actions/upload-artifact@v7

@@ -116,7 +116,7 @@ For a local glibc snapshot, use configured Linux as shown below or the [Compose 
 
 ```sh
 TAG=haproxy-local go tool task snapshot -- haproxy
-go tool task manifest -- verify-release haproxy dist/packages/haproxy-haproxy-local.tgz
+go tool task manifest -- check-release haproxy dist/packages/haproxy-haproxy-local.tgz
 ```
 
 Inspect the exported binaries, archive members, and checksum against the target contract using the local outputs or CI artifacts.

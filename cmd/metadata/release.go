@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-func verifyArchive(archive string, files []string) (err error) {
+func checkArchive(archive string, files []string) (err error) {
 	expected := make(map[string]struct{}, len(files))
 	for file := range slices.Values(files) {
 		if file == "." || !fs.ValidPath(file) {
@@ -41,7 +41,7 @@ func verifyArchive(archive string, files []string) (err error) {
 
 	digest := sha256.New()
 	compressed := bufio.NewReader(io.TeeReader(file, digest))
-	seen, contentsErr := verifyArchiveContents(compressed, expected)
+	seen, contentsErr := checkArchiveContents(compressed, expected)
 	if _, err := io.Copy(io.Discard, compressed); err != nil {
 		return fmt.Errorf("read archive %q: %w", archive, err)
 	}
@@ -103,7 +103,7 @@ func openRegularReleaseFile(path string) (*os.File, error) {
 	return file, nil
 }
 
-func verifyArchiveContents(compressed *bufio.Reader, expected map[string]struct{}) (seen map[string]struct{}, err error) {
+func checkArchiveContents(compressed *bufio.Reader, expected map[string]struct{}) (seen map[string]struct{}, err error) {
 	decoded, err := gzip.NewReader(compressed)
 	if err != nil {
 		return nil, fmt.Errorf("read gzip header: %w", err)
@@ -111,7 +111,7 @@ func verifyArchiveContents(compressed *bufio.Reader, expected map[string]struct{
 	defer func() { err = errors.Join(err, decoded.Close()) }()
 	decoded.Multistream(false)
 
-	seen, err = verifyTarMembers(decoded, expected)
+	seen, err = checkTarMembers(decoded, expected)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func verifyArchiveContents(compressed *bufio.Reader, expected map[string]struct{
 	return seen, nil
 }
 
-func verifyTarMembers(decoded io.Reader, expected map[string]struct{}) (map[string]struct{}, error) {
+func checkTarMembers(decoded io.Reader, expected map[string]struct{}) (map[string]struct{}, error) {
 	const blockSize = 512
 	remaining := &io.LimitedReader{R: decoded, N: math.MaxInt64}
 	members := tar.NewReader(remaining)

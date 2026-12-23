@@ -258,11 +258,11 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.package-artifact }}
           path: ${{ runner.temp }}/release-package
 
-      - name: Verify release packages
+      - name: Check release packages
         run: |-
           archive="$RUNNER_TEMP/release-package/$TARGET_INPUT-$TAG"
-          go tool task manifest -- verify-release "$TARGET_INPUT" "$archive.tgz"
-          go tool task manifest -- verify-release "$TARGET_INPUT" "$archive-musl.tgz"
+          go tool task manifest -- check-release "$TARGET_INPUT" "$archive.tgz"
+          go tool task manifest -- check-release "$TARGET_INPUT" "$archive-musl.tgz"
           version=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
           {
             echo "RELEASE_ARCHIVE=$archive.tgz"

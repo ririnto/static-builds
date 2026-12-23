@@ -98,7 +98,7 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		snapshot.Env = append(snapshot.Env, "TAG="+tag, "GORELEASER_CURRENT_TAG="+tag)
 		mustRunFixtureCommand(t, snapshot)
 		archivePath := "dist/packages/" + release.target + "-" + tag + ".tgz"
-		mustRunFixtureCommand(t, fixture.task(t, "manifest", "--", "verify-release", release.target, archivePath))
+		mustRunFixtureCommand(t, fixture.task(t, "manifest", "--", "check-release", release.target, archivePath))
 		payload, err := os.ReadFile(filepath.Join(fixture.root, archivePath))
 		require.NoError(t, err)
 		fixture.write(t, "input/"+release.target+".tgz", payload)
@@ -107,7 +107,7 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		musl.Env = append(musl.Env, "TAG="+tag, "GORELEASER_CURRENT_TAG="+tag, "BUILD_LIBC=musl")
 		mustRunFixtureCommand(t, musl)
 		muslArchive := strings.TrimSuffix(archivePath, ".tgz") + "-musl.tgz"
-		mustRunFixtureCommand(t, fixture.task(t, "manifest", "--", "verify-release", release.target, muslArchive))
+		mustRunFixtureCommand(t, fixture.task(t, "manifest", "--", "check-release", release.target, muslArchive))
 		muslPayload, err := os.ReadFile(filepath.Join(fixture.root, muslArchive))
 		require.NoError(t, err)
 		require.NotEqual(t, payload, muslPayload)

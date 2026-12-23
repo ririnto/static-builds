@@ -268,6 +268,10 @@ case "$3" in
       echo 1.30.9
       exit 0
     fi
+    if [ "$5" != check-release ]; then
+      echo "Unexpected manifest query: $5" >&2
+      exit 96
+    fi
     test -z "${GITLAB_TOKEN:-}" && test -f "$7" && test -f "$7.sha256" || { echo "$7.sha256" >&2; exit 91; }
     echo "$7" >> verified
     ;;
