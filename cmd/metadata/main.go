@@ -15,9 +15,9 @@ import (
 
 func run(args []string) error {
 	var cli struct {
-		Command  string  `arg:"" enum:"get-env,get-official-version,get-tag-prefix,get-target-from-tag,get-release-files,get-downloads,verify-release" help:"Metadata query to execute."`
+		Command  string  `arg:"" enum:"get-env,get-official-version,get-tag-prefix,get-target-from-tag,get-release-files,get-downloads,check-release" help:"Metadata query to execute."`
 		Argument string  `arg:"" help:"Target name, or release tag for get-target-from-tag."`
-		Archive  *string `arg:"" optional:"" help:"Local release archive for verify-release only."`
+		Archive  *string `arg:"" optional:"" help:"Local release archive for check-release only."`
 	}
 	parser, err := kong.New(&cli, kong.Name("metadata"))
 	if err != nil {
@@ -26,7 +26,7 @@ func run(args []string) error {
 	if _, err := parser.Parse(args); err != nil {
 		return err
 	}
-	if cli.Command != "verify-release" && cli.Archive != nil {
+	if cli.Command != "check-release" && cli.Archive != nil {
 		return fmt.Errorf("unexpected archive argument for %s", cli.Command)
 	}
 	data, err := metadata.LoadDefault()
@@ -46,9 +46,9 @@ func run(args []string) error {
 		return err
 	}
 	switch cli.Command {
-	case "verify-release":
+	case "check-release":
 		if cli.Archive == nil || *cli.Archive == "" {
-			return fmt.Errorf("usage: metadata verify-release <target> <archive>")
+			return fmt.Errorf("usage: metadata check-release <target> <archive>")
 		}
 		archive := *cli.Archive
 		name, ok := strings.CutSuffix(filepath.Base(archive), ".tgz")
@@ -77,7 +77,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		if err := verifyArchive(archive, files); err != nil {
+		if err := checkArchive(archive, files); err != nil {
 			return err
 		}
 		_, err = fmt.Println("verified", archive)

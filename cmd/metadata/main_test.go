@@ -66,7 +66,7 @@ func TestManifestQueries(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, bytes.HasPrefix(output, []byte("Usage: metadata ")), "%s", output)
 	})
-	t.Run("offline release verification", func(t *testing.T) {
+	t.Run("offline release check", func(t *testing.T) {
 		t.Parallel()
 		const releaseMetadata = `{"nginx":{"version_env_var":"VERSION","env":{"VERSION":"1.30.7"},"release_files":["bin/tool","LICENSE"]},"nginx-healthcheck":{"version_env_var":"VERSION","env":{"VERSION":"1.30.7"},"release_files":["bin/tool","LICENSE"]}}`
 		const filename = "nginx-local.tgz"
@@ -104,8 +104,8 @@ func TestManifestQueries(t *testing.T) {
 			{name: "invalid path", target: "nginx", filename: filename, metadata: `{"nginx":{"release_files":["../tool"]}}`, payload: releaseArchive(t, "../tool"), wantError: "invalid release metadata path"},
 			{name: "unknown target", target: "unknown", filename: filename, payload: valid, wantError: "unknown target"},
 			{name: "empty tag", target: "nginx", filename: "nginx-.tgz", payload: valid, wantError: "expected archive"},
-			{name: "extra argument", args: []string{"verify-release", "nginx", filename, "extra"}, wantError: "extra"},
-			{name: "missing archive argument", args: []string{"verify-release", "nginx"}, wantError: "usage: metadata verify-release"},
+			{name: "extra argument", args: []string{"check-release", "nginx", filename, "extra"}, wantError: "extra"},
+			{name: "missing archive argument", args: []string{"check-release", "nginx"}, wantError: "usage: metadata check-release"},
 			{name: "extra query argument", args: []string{"get-env", "nginx", filename}, wantError: "unexpected archive argument"},
 		}) {
 			t.Run(test.name, func(t *testing.T) {
@@ -117,7 +117,7 @@ func TestManifestQueries(t *testing.T) {
 				archivePath := filepath.Join(dir, test.filename)
 				args := test.args
 				if args == nil {
-					args = []string{"verify-release", test.target, archivePath}
+					args = []string{"check-release", test.target, archivePath}
 					if test.payload != nil {
 						require.NoError(t, os.WriteFile(archivePath, test.payload, 0600))
 					}

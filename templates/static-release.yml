@@ -106,7 +106,7 @@ spec:
       RELEASE_VERSION=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
       export RELEASE_ARCHIVE RELEASE_MUSL_ARCHIVE RELEASE_VERSION
       for archive in "$RELEASE_ARCHIVE" "$RELEASE_MUSL_ARCHIVE"; do
-        go tool task manifest -- verify-release "$TARGET_INPUT" "dist/packages/${archive##*/}"
+        go tool task manifest -- check-release "$TARGET_INPUT" "dist/packages/${archive##*/}"
         cp "dist/packages/${archive##*/}" "$packages/"
       done
       ref="refs/tags/$RELEASE_TAG"

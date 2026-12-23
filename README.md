@@ -165,11 +165,11 @@ If the version is too old, select a compatible Go installation on `PATH`.
 Run `GOTOOLCHAIN=local go tool task manifest -- get-release-files dnsmasq` with that installation to populate its module cache.
 
 ```sh
-GOPROXY=off GOTOOLCHAIN=local go tool task manifest -- verify-release dnsmasq dist/packages/dnsmasq-dnsmasq-local.tgz
+GOPROXY=off GOTOOLCHAIN=local go tool task manifest -- check-release dnsmasq dist/packages/dnsmasq-dnsmasq-local.tgz
 ```
 
-If you have the compiled metadata tool, run `metadata verify-release <target> <archive>` beside `metadata.json` without installing Go.
-The [verifier](cmd/metadata/release.go) reads the archive without extracting or running it.
+If you have the compiled metadata tool, run `metadata check-release <target> <archive>` beside `metadata.json` without installing Go.
+The [check](cmd/metadata/release.go) reads the archive without extracting or running it.
 It checks the digest and requires exactly one regular file for each `release_files` path.
 For a version-only filename, select the target from the release tag and use the manifest from that release.
 For a target-prefixed filename, the longest matching target name wins.
@@ -177,7 +177,7 @@ For a target-prefixed filename, the longest matching target name wins.
 Success prints `verified` followed by the path and exits with status zero.
 A missing file, bad digest, ambiguous target, duplicate entry or unexpected member produces a diagnostic on standard error and a nonzero exit status.
 For `module lookup disabled`, check the active installation's `go env GOMODCACHE` and prepare the dependencies before retrying offline.
-If the verifier reports extra data after the tar end marker, use the original archive and its matching checksum.
+If the check reports extra data after the tar end marker, use the original archive and its matching checksum.
 Repacking can change both the padding and the digest.
 
 ### Running HAProxy binary image
