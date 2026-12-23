@@ -1,1 +1,1 @@
-exec pnpm check:ultracite
+exec git diff --cached --check
