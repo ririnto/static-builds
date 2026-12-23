@@ -20,21 +20,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          fetch-depth: 2
           persist-credentials: false
 
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+
+      - name: Select contributor checks
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |-
+          if scope=$(git show HEAD^1:.github/scripts/select-tooling-checks.ts | node --input-type=module-typescript) &&
+            [ "$scope" = "docs_only=true" ]; then
+            echo "docs_only=true" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Set up Go
+        if: steps.scope.outputs.docs_only != 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
       - name: Warm the Go build cache for parallel Task invocations
+        if: steps.scope.outputs.docs_only != 'true'
         run: go tool task --version
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
@@ -42,6 +58,7 @@ jobs:
           cache: true
 
       - name: Set up Java
+        if: steps.scope.outputs.docs_only != 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -50,10 +67,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Run Markdown lint
+        if: steps.scope.outputs.docs_only == 'true'
+        run: pnpm check:markdownlint-cli2
+
       - name: Run contributor checks
+        if: steps.scope.outputs.docs_only != 'true'
         run: pnpm check
 
       - name: Check release tooling
+        if: steps.scope.outputs.docs_only != 'true'
         run: |-
           go tool task goreleaser -- coredns check
           go tool task buildctl -- --version

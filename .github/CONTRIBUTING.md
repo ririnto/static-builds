@@ -32,7 +32,7 @@ Use the [package scripts](../package.json) to isolate a failure.
 `pnpm fix` can rewrite files, including the generated statechart.
 Review the diff and rerun `pnpm check` after any automatic fixes.
 
-- The GitHub [tooling checks workflow](workflows/check.yml) runs the contributor checks on pull requests and manual requests, then checks GoReleaser and the BuildKit tools.
+- The GitHub [tooling checks workflow](workflows/check.yml) runs Markdown lint for pull requests that only edit the contents of the root README, target READMEs, or this guide and runs the full contributor checks with GoReleaser and BuildKit probes for other pull requests and manual requests.
 - [GitLab](../.gitlab-ci.yaml) runs the [Go-managed checks](../Taskfile.yaml) through `go tool task check:go` before generating the package pipeline.
 - The separate [musl build checks](workflows/check-builds.yml) and [glibc build checks](workflows/check-glibc.yml) build snapshots on build-relevant pull requests.
   See [CI behavior](../README.md#ci-behavior) for artifacts and platform coverage.
