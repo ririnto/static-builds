@@ -44,6 +44,4 @@ updates:
       - dependency-type: indirect
         dependency-name: github.com/moby/buildkit
       - dependency-type: indirect
-        dependency-name: go.uber.org/nilaway
-      - dependency-type: indirect
         dependency-name: mvdan.cc/sh/v3

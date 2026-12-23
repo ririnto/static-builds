@@ -144,8 +144,6 @@ tasks:
   check:go:
     desc: Run all Go-managed contributor checks (-- [go test flags...])
     deps:
-      - task: check:nilaway
-        vars: { CLI_ARGS_LIST: [] }
       - check:test:go
       - task: check:golangci-lint
         vars: { CLI_ARGS_LIST: [] }
@@ -161,14 +159,13 @@ tasks:
   check:golangci-lint:
     desc: Lint Go source (-- [golangci-lint args...])
     cmds:
-      - go tool golangci-lint {{range .CLI_ARGS_LIST | default (list "run" "./...")}}{{. | shellQuote}} {{end}}
-
-  check:nilaway:
-    desc: Check Go packages for potential nil dereferences (-- [nilaway args...])
-    cmds:
       - |-
-        {{if .NILAWAY_GOGC}}export GOGC=${GOGC-{{.NILAWAY_GOGC | shellQuote}}}
-        {{end}}go tool nilaway {{range .CLI_ARGS_LIST | default (list "./...")}}{{. | shellQuote}} {{end}}
+        set -e
+        directory=$(mktemp -d)
+        trap 'rm -r -- "$directory"' EXIT
+        version=$(GOWORK=off go list -m -f {{ "{{.Version}}" | shellQuote }} github.com/golangci/golangci-lint/v2)
+        GOWORK=off go tool golangci-lint custom --version "$version" --destination "$directory"
+        "$directory/custom-gcl" {{range .CLI_ARGS_LIST | default (list "run" "./...")}}{{. | shellQuote}} {{end}}
 
   fmt:
     desc: Format Go source

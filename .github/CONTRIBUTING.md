@@ -47,8 +47,9 @@ Use `pnpm check:test` for both test suites, `pnpm check:test:go` for Go or `pnpm
 
 - To select Go tests, pass flags after `--`, as in `go tool task check:test:go -- -run TestManifestQueries`.
   Only the Go tests receive those flags with `go tool task check:go`.
-- Run `go tool task check:golangci-lint` or `go tool task check:nilaway` for all Go packages.
+- Run `go tool task check:golangci-lint` for GolangCI-Lint, NilAway, and Ruleguard checks across all Go packages.
   Arguments after `--` replace the analyzer defaults, as in `go tool task check:golangci-lint -- run ./cmd/...`.
+  The task builds a temporary custom linter using the GolangCI-Lint version from `go.mod` and the NilAway pin from [the plugin configuration](../.custom-gcl.yaml).
 - Run `go tool task fmt` to format Go code.
 - Run `go tool task check:go-mod` to preview changes to `go.mod` and `go.sum` before applying them with `go tool task tidy`.
 - Use `go tool task check:shfmt` for tracked shell scripts and hooks.

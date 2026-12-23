@@ -11,7 +11,6 @@ tool (
 	github.com/goreleaser/goreleaser/v2
 	github.com/moby/buildkit/cmd/buildctl
 	github.com/moby/buildkit/cmd/buildkitd
-	go.uber.org/nilaway/cmd/nilaway
 	mvdan.cc/sh/v3/cmd/shfmt
 )
 
@@ -583,7 +582,6 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.1 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	go.uber.org/nilaway v0.0.0-20261112030514-ccd005690d1e // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
