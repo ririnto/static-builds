@@ -1,7 +1,7 @@
 function(release_tag='', previous_manifest=null, changed_paths='', runner_tag='')
   local metadata = import '../../metadata.json';
-  local branch = std.extVar('branch');
-  local targetFilter = std.extVar('target');
+  local branch = std.extVar('BRANCH');
+  local targetFilter = std.extVar('TARGET');
 
   local versionSuffix =
     if branch != '' && branch != 'main'
@@ -34,7 +34,7 @@ function(release_tag='', previous_manifest=null, changed_paths='', runner_tag=''
       },
     } else { stages: ['build'], include: [
       {
-        component: std.extVar('component_ref'),
+        component: std.extVar('COMPONENT_REF'),
         inputs:
           { stage: 'build', target: t, package_name: if release_tag != '' then release_tag else '%s-%s%s' % [t, metadata[t].env[metadata[t].version_env_var], versionSuffix], release_tag: release_tag, run_policy: if release_tag != '' then 'on_success' else 'manual', runner_tags: if runner_tag == '' then [] else [runner_tag] },
       }
