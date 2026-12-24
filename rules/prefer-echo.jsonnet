@@ -1,4 +1,4 @@
-local lines = std.split(std.extVar('source'), '\n');
+local lines = std.split(std.extVar('SOURCE'), '\n');
 local alnum = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 local plain(text) =
   text != '' && std.member(alnum, text[0]) &&
@@ -32,6 +32,6 @@ local reports(node) =
     (if std.objectHas(node, 'Cmd') && matches(node) then [node.Pos.Line] else []) +
     std.flatMap(reports, std.objectValues(node));
 std.join('\n', [
-  '%s:%d: R32/prefer-echo: Use echo for this plain printf line.' % [std.extVar('path'), line]
-  for line in reports(std.extVar('tree'))
+  '%s:%d: R32/prefer-echo: Use echo for this plain printf line.' % [std.extVar('PATH'), line]
+  for line in reports(std.extVar('TREE'))
 ])
