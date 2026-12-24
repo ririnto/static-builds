@@ -1,162 +1,21 @@
 # Apache HTTPd Static Build
 
-This target builds Apache HTTPd as static PIE with selected modules compiled in.
+## Build Options (Explicit)
 
-## Modules and Features
+The [musl](musl.Dockerfile) and [glibc](glibc.Dockerfile) builds use static PIE and include `--enable-static-rotatelogs`.
+The glibc build adds `mod_logio`, `mod_expires`, and `mod_ratelimit`.
 
-### Build Options (Explicit)
+The archive contains `bin/httpd` and `bin/rotatelogs` for piped logging.
+Release tags use the `httpd-` prefix.
 
-The [musl](musl.Dockerfile) and [glibc](glibc.Dockerfile) Dockerfiles define the build options and compiled modules.
+## Check the binary
 
-- The glibc build includes `mod_logio` for byte counts, `mod_expires` for cache lifetimes and `mod_ratelimit` for response bandwidth limits.
-- `--enable-static-rotatelogs` includes `rotatelogs`.
-- `rotatelogs` has no version-output option, so build verification inspects its static ELF artifact without running log rotation.
-
-### Runtime/Packaging Snapshot
-
-- Compiled settings and module inventory are captured in [Runtime Introspection Output](#runtime-introspection-output) using `httpd -V`, `httpd -l`, and `httpd -M`.
-
-## Allowed Target-Specific Variations
-
-- The [release archive](../metadata.json) includes both `bin/httpd` and `bin/rotatelogs` for piped logging.
-- The target directory name remains `apache-httpd`, but release tags use the `httpd-` prefix.
-- Running `httpd -M` may report an FQDN warning in some environments.
-- Treat `httpd -l` as the authoritative compiled-module inventory for this target.
-
-## How to Verify
-
-> [!NOTE]
->
-> Outputs are under `dist/apache-httpd/`.
-> The build caller selects this directory with an explicit `--output` argument.
-
-```bash
+```sh
 ./dist/apache-httpd/bin/httpd -V
 ./dist/apache-httpd/bin/httpd -l
+./dist/apache-httpd/bin/httpd -d "$PWD/dist/apache-httpd" -M
 ```
 
-## Runtime Introspection Output
-
-### Historical capture provenance
-
-The output below is a historical snapshot, not verification of the version currently selected in [metadata.json](../metadata.json).
-The recorded output identifies Apache HTTPd 2.4.66 with APR 1.7.6, APR-UTIL 1.6.3, PCRE 10.47, and the event MPM.
-The displayed `Server built` value is a binary build timestamp, not a capture date.
-The [Dockerfile](musl.Dockerfile) builds static PIE and checks the built artifact in its Dockerfile verify stage before export.
-
-The following details about the historical capture are unknown:
-
-- Capture date
-- Repository revision
-- Release tag
-- Exact invocation
-- Host or container environment
-
-The source-backed commands below capture the same introspection surfaces, but do not establish how the historical output was collected.
-
-### Regenerate the snapshot
-
-Follow the [runtime capture procedure](../.github/CONTRIBUTING.md#capturing-runtime-output) on a compatible Linux host.
-Run these commands from the repository root with the current metadata.
-
-```bash
-TAG=apache-httpd-local go tool task snapshot -- apache-httpd
-./dist/apache-httpd/bin/httpd -V 2>&1
-./dist/apache-httpd/bin/httpd -l 2>&1
-./dist/apache-httpd/bin/httpd -d "$PWD/dist/apache-httpd" -M 2>&1
-```
-
-The host `-M` command selects the exported server root because the compiled default is `/home/nobody`.
-Its output depends on the selected configuration and host environment.
-
-### httpd -V
-
-```text
-Server version: Apache/2.4.66 (Unix)
-Server built:   Mar  4 2026 12:32:40
-Server's Module Magic Number: 20120211:141
-Server loaded:  APR 1.7.6, APR-UTIL 1.6.3, PCRE 10.47 2025-10-21
-Compiled using: APR 1.7.6, APR-UTIL 1.6.3, PCRE 10.47 2025-10-21
-Architecture:   64-bit
-Server MPM:     event
-  threaded:     yes (fixed thread count)
-    forked:     yes (variable process count)
-Server compiled with....
- -D APR_HAS_SENDFILE
- -D APR_HAS_MMAP
- -D APR_HAVE_IPV6 (IPv4-mapped addresses enabled)
- -D APR_USE_PROC_PTHREAD_SERIALIZE
- -D APR_USE_PTHREAD_SERIALIZE
- -D SINGLE_LISTEN_UNSERIALIZED_ACCEPT
- -D APR_HAS_OTHER_CHILD
- -D AP_HAVE_RELIABLE_PIPED_LOGS
- -D DYNAMIC_MODULE_LIMIT=256
- -D HTTPD_ROOT="/home/nobody"
- -D SUEXEC_BIN="/home/nobody/bin/suexec"
- -D DEFAULT_PIDLOG="logs/httpd.pid"
- -D DEFAULT_SCOREBOARD="logs/apache_runtime_status"
- -D DEFAULT_ERRORLOG="logs/error_log"
- -D AP_TYPES_CONFIG_FILE="conf/mime.types"
- -D SERVER_CONFIG_FILE="conf/httpd.conf"
-```
-
-### httpd -l
-
-```text
-Compiled in modules:
-  core.c
-  mod_authn_file.c
-  mod_authn_core.c
-  mod_authz_host.c
-  mod_authz_groupfile.c
-  mod_authz_user.c
-  mod_authz_core.c
-  mod_access_compat.c
-  mod_auth_basic.c
-  mod_socache_shmcb.c
-  mod_watchdog.c
-  mod_reqtimeout.c
-  mod_filter.c
-  mod_deflate.c
-  mod_brotli.c
-  http_core.c
-  mod_mime.c
-  mod_log_config.c
-  mod_env.c
-  mod_headers.c
-  mod_setenvif.c
-  mod_version.c
-  mod_remoteip.c
-  mod_proxy.c
-  mod_proxy_http.c
-  mod_proxy_wstunnel.c
-  mod_proxy_balancer.c
-  mod_proxy_hcheck.c
-  mod_slotmem_shm.c
-  mod_ssl.c
-  mod_http2.c
-  mod_proxy_http2.c
-  mod_lbmethod_byrequests.c
-  mod_lbmethod_bytraffic.c
-  mod_lbmethod_bybusyness.c
-  event.c
-  mod_unixd.c
-  mod_status.c
-  mod_asis.c
-  mod_dir.c
-  mod_alias.c
-  mod_rewrite.c
-```
-
-### httpd -M
-
-```text
-AH00558: httpd: Could not reliably determine the server's fully qualified
-  domain name, using 172.18.0.3. Set the 'ServerName' directive globally to
-  suppress this message
-```
-
-> [!NOTE]
->
-> The `httpd -M` output in this environment is only an FQDN warning and does not list modules.
-> Treat `httpd -l` as the authoritative compiled-in module list for this static build.
+Use `httpd -l` for the compiled-module inventory.
+The configured-module list from `httpd -M` can report an FQDN warning.
+`rotatelogs` has no version-output option, so the Dockerfiles check its ELF artifact without running log rotation.
