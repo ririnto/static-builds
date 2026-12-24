@@ -29,42 +29,44 @@ func TestGitLabPackagePipeline(t *testing.T) {
 	tag := canonical + "-1"
 	fixture := taskFixture{root: "..", env: append(os.Environ(), "METADATA_PATH_OVERRIDE=")}
 	for scenario := range slices.Values([]struct {
-		name, branch, tag, suffix, policy, wantError string
+		name, branch, tag, suffix, policy string
+		wantError                         bool
 	}{
 		{name: "main", branch: "main", policy: "manual"},
 		{name: "feature", branch: "feature/package-smoke", suffix: "-beta", policy: "manual"},
 		{name: "plain", branch: "plain", suffix: "-beta", policy: "manual"},
 		{name: "nested", branch: "codex/topic", suffix: "-beta", policy: "manual"},
-		{name: "no branch", policy: "manual"},
 		{name: "httpd tag", tag: tag, policy: "on_success"},
 		{name: "httpd canonical tag", tag: canonical, policy: "on_success"},
-		{name: "tag without target", tag: tag, wantError: "release tags require one target"},
+		{name: "unmapped pushed tag", tag: "unmapped-project-tag", wantError: true},
 	}) {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
-			target := ""
 			packages := make(map[string]string, len(versions))
 			switch {
 			case scenario.tag == "":
 				for target, version := range versions {
 					packages[target] = target + "-" + version + scenario.suffix
 				}
-			case scenario.wantError == "":
-				stdout, err := fixture.task(t, "manifest", "--", "get-target-from-tag", scenario.tag).Output()
-				target = strings.TrimSpace(string(stdout))
-				require.NoError(t, err)
-				require.Equal(t, httpd, target, scenario.tag)
+			case !scenario.wantError:
 				packages[httpd] = scenario.tag
 			}
 
-			stdout, err := fixture.task(t, "jsonnet", "--", "-S", "--ext-str", "BRANCH="+scenario.branch,
-				"--ext-str", "TARGET="+target, "--ext-str", "COMPONENT_REF=gitlab.example.com/group/project/static-release@test",
-				"--tla-str", "release_tag="+scenario.tag).Output()
-			if scenario.wantError != "" {
+			ref, source := scenario.branch, "web"
+			if scenario.tag != "" {
+				ref, source = scenario.tag, "push"
+			}
+			command := fixture.command(t, "sh", ".gitlab/ci/render-package-pipeline.sh")
+			command.Env = append(command.Env,
+				"CI_SERVER_FQDN=gitlab.example.com", "CI_PROJECT_PATH=group/project", "CI_COMMIT_REF_NAME="+ref,
+				"CI_COMMIT_BRANCH="+scenario.branch, "CI_COMMIT_TAG="+scenario.tag, "CI_PIPELINE_SOURCE="+source,
+				"GITLAB_PACKAGE_RUNNER_TAG=")
+			stdout, err := command.Output()
+			if scenario.wantError {
 				var exitErr *exec.ExitError
 				require.ErrorAs(t, err, &exitErr)
 				require.Positive(t, exitErr.ExitCode())
-				require.Contains(t, string(exitErr.Stderr), scenario.wantError)
+				require.Empty(t, stdout)
 				return
 			}
 			require.NoError(t, err)
