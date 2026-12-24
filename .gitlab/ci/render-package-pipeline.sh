@@ -20,8 +20,8 @@ elif [ "$CI_PIPELINE_SOURCE" = push ]; then
   esac
 fi
 
-set -- -S --ext-str "branch=$branch" --ext-str "target=$target" \
-  --ext-str "component_ref=$CI_SERVER_FQDN/$CI_PROJECT_PATH/static-release@$CI_COMMIT_REF_NAME" \
+set -- -S --ext-str "BRANCH=$branch" --ext-str "TARGET=$target" \
+  --ext-str "COMPONENT_REF=$CI_SERVER_FQDN/$CI_PROJECT_PATH/static-release@$CI_COMMIT_REF_NAME" \
   --tla-str "release_tag=$tag" --tla-str "runner_tag=${GITLAB_PACKAGE_RUNNER_TAG:-}"
 if [ -n "$base" ] && ! git cat-file -e "$base^{commit}"; then
   if ! git fetch --no-tags origin "$base" >&2; then

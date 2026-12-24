@@ -57,8 +57,8 @@ func TestGitLabPackagePipeline(t *testing.T) {
 				packages[httpd] = scenario.tag
 			}
 
-			stdout, err := fixture.task(t, "jsonnet", "--", "-S", "--ext-str", "branch="+scenario.branch,
-				"--ext-str", "target="+target, "--ext-str", "component_ref=gitlab.example.com/group/project/static-release@test",
+			stdout, err := fixture.task(t, "jsonnet", "--", "-S", "--ext-str", "BRANCH="+scenario.branch,
+				"--ext-str", "TARGET="+target, "--ext-str", "COMPONENT_REF=gitlab.example.com/group/project/static-release@test",
 				"--tla-str", "release_tag="+scenario.tag).Output()
 			if scenario.wantError != "" {
 				var exitErr *exec.ExitError
