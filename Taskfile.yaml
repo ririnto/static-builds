@@ -230,8 +230,8 @@ tasks:
           if grep -Eq '^[[:blank:]]*printf[[:blank:]]' -- "$file"; then
             diagnostics=$(
               go tool shfmt --to-json --filename "$file" < "$file" |
-                go tool jsonnet -S --ext-str "path=$file" --ext-str-file "source=$file" \
-                  --ext-code-file tree=/dev/stdin rules/prefer-echo.jsonnet
+                go tool jsonnet -S --ext-str "PATH=$file" --ext-str-file "SOURCE=$file" \
+                  --ext-code-file TREE=/dev/stdin rules/prefer-echo.jsonnet
             )
             if [ -n "$diagnostics" ]; then
               echo "$diagnostics" >&2
