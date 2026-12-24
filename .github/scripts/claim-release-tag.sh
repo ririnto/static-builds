@@ -10,8 +10,11 @@ git check-ref-format "$ref"
 
 case "$mode" in
   automatic)
-    if ! gh api --method POST "repos/${GITHUB_REPOSITORY:?Expected a GitHub repository.}/git/refs" \
-      --raw-field "ref=$ref" --raw-field "sha=$commit" --silent; then
+    if ! git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+      tag -a -m "Release $tag" -- "$tag" ||
+      ! git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+        push --porcelain origin "$ref:$ref" |
+      awk -F '\t' -v ref="$ref:$ref" '$1 == "*" && $2 == ref { found = 1 } END { exit !found }'; then
       if git ls-remote --exit-code --refs origin "$ref" |
         awk -F '\t' -v ref="$ref" '$2 == ref { found = 1 } END { exit !found }'; then
         echo "::notice::Skipping automatic publication because $ref already exists."
