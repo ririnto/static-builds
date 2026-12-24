@@ -41,36 +41,6 @@ const fixture = (directory: string) => {
   git(work, "commit", "--quiet", "--allow-empty", "-m", "Build");
   const commit = git(work, "rev-parse", "HEAD");
   git(work, "push", "--quiet", "origin", "HEAD:refs/heads/main");
-  writeFileSync(
-    path.join(directory, "gh"),
-    `#!/bin/sh
-set -eu
-test "$1" = api
-shift
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --method) method=$2; shift ;;
-    --raw-field)
-      case "$2" in
-        ref=*) ref=\${2#ref=} ;;
-        sha=*) sha=\${2#sha=} ;;
-        *) exit 1 ;;
-      esac
-      shift
-      ;;
-    repos/example/repository/git/refs) endpoint=$1 ;;
-    --silent) ;;
-    *) exit 1 ;;
-  esac
-  shift
-done
-test "\${method:-}" = POST
-test -n "\${endpoint:-}"
-test "\${FAIL_CREATE:-}" != 'true'
-git --git-dir="$REMOTE" update-ref "$ref" "$sha" ''
-`,
-    { mode: 0o700 }
-  );
   return {
     breakRemote: () =>
       git(
@@ -82,16 +52,22 @@ git --git-dir="$REMOTE" update-ref "$ref" "$sha" ''
       ),
     claim: (mode: string, failCreate = false) => {
       writeFileSync(output, "");
+      if (failCreate) {
+        writeFileSync(
+          path.join(remote, "hooks", "pre-receive"),
+          "#!/bin/sh\nexit 1\n",
+          {
+            mode: 0o700
+          }
+        );
+      }
       const result = spawnSync("bash", [script, mode, tag], {
         cwd: work,
         encoding: "utf-8",
         env: {
           ...fixtureEnv,
-          FAIL_CREATE: String(failCreate),
           GITHUB_OUTPUT: output,
-          GITHUB_REPOSITORY: "example/repository",
-          PATH: [directory, process.env.PATH].join(path.delimiter),
-          REMOTE: remote
+          GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z"
         }
       });
       assert.ifError(result.error);
@@ -104,7 +80,13 @@ git --git-dir="$REMOTE" update-ref "$ref" "$sha" ''
     publishTag: (...arguments_: string[]) => {
       git(work, "tag", ...arguments_);
       git(work, "push", "--quiet", "origin", ref);
+      git(work, "tag", "-d", tag);
     },
+    removeLocalTag: () => git(work, "tag", "-d", tag),
+    remoteCommit: () => git(remote, "rev-parse", `${ref}^{commit}`),
+    remoteTagType: () => git(remote, "cat-file", "-t", ref),
+    remoteTagMessage: () =>
+      git(remote, "for-each-ref", "--format=%(contents:subject)", ref),
     remoteTag: () => git(remote, "for-each-ref", "--format=%(objectname)", ref),
     setRemoteTag: (name: string, sha: string) =>
       git(remote, "update-ref", `refs/tags/${name}`, sha),
@@ -114,20 +96,25 @@ git --git-dir="$REMOTE" update-ref "$ref" "$sha" ''
 
 await test("claims an unused canonical tag at the release commit", () => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
-  const { claim, commit, remoteTag } = fixture(directory.path);
+  const { claim, commit, remoteCommit, remoteTagType, remoteTagMessage } =
+    fixture(directory.path);
   assert.deepEqual(claim("automatic"), { output: "publish=true\n", status: 0 });
-  assert.equal(remoteTag(), commit);
+  assert.equal(remoteTagType(), "tag");
+  assert.equal(remoteCommit(), commit);
+  assert.ok(remoteTagMessage().length > 0);
 });
 
 await test("an existing tag can recover the same release after the claim", () => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
-  const { claim, commit, remoteTag } = fixture(directory.path);
+  const { claim, commit, remoteCommit, remoteTag } = fixture(directory.path);
   assert.deepEqual(claim("automatic"), { output: "publish=true\n", status: 0 });
-  assert.deepEqual(claim("existing", true), {
+  const claimed = remoteTag();
+  assert.deepEqual(claim("existing"), {
     output: "publish=true\n",
     status: 0
   });
-  assert.equal(remoteTag(), commit);
+  assert.equal(remoteCommit(), commit);
+  assert.equal(remoteTag(), claimed);
 });
 
 await test("skips if another publisher claimed the canonical tag", () => {
@@ -139,6 +126,19 @@ await test("skips if another publisher claimed the canonical tag", () => {
     status: 0
   });
   assert.equal(remoteTag(), prior);
+});
+
+await test("skips an identical tag claimed by another publisher", () => {
+  using directory = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
+  const { claim, remoteTag, removeLocalTag } = fixture(directory.path);
+  assert.deepEqual(claim("automatic"), { output: "publish=true\n", status: 0 });
+  const claimed = remoteTag();
+  removeLocalTag();
+  assert.deepEqual(claim("automatic"), {
+    output: "publish=false\n",
+    status: 0
+  });
+  assert.equal(remoteTag(), claimed);
 });
 
 await test("fails when claiming a missing tag fails", () => {
