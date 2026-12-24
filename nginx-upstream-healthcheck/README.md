@@ -1,26 +1,16 @@
 # NGINX Upstream Healthcheck
 
 This target builds the stable NGINX Open Source release as a static binary for glibc and musl with active HTTP and stream health checks, njs and VTS metrics.
-The [native healthcheck module](ngx_http_upstream_healthcheck_module/ngx_http_upstream_healthcheck_module.c) runs probes against NGINX's selected peer.
-
-This target owns its sources, operational configuration, account files, and optional examples independently of the nginx target.
-It never consumes nginx build outputs or release packages.
+The [native healthcheck module](ngx_http_upstream_healthcheck_module/ngx_http_upstream_healthcheck_module.c) runs probes against NGINX's selected peer without additional runtime libraries.
+The [glibc build](glibc.Dockerfile) also supports `auth_request`, `split_clients`, `gunzip`, and `slice`.
 
 ## Build and packaged files
 
 Build this target with `TAG=nginx-upstream-healthcheck-local go tool task snapshot -- nginx-upstream-healthcheck`.
 
-Check the [manifest](../metadata.json) or run `go tool task manifest -- get-env nginx-upstream-healthcheck` for the NGINX, njs, QuickJS-NG and VTS versions.
-The [Dockerfile](musl.Dockerfile) links the modules and QuickJS-NG statically without optional libxslt support.
-The healthcheck module needs no extra runtime library.
-The [glibc build](glibc.Dockerfile) also supports `auth_request` for access checks, `split_clients` for traffic allocation, `gunzip` for response decompression and `slice` for range caching.
-
-Find the exported installation under `dist/nginx-upstream-healthcheck/`.
-Release tags use the `nginx-upstream-healthcheck` prefix with the NGINX version.
 The archive contains only `sbin/nginx`.
 
 Use the [complete example](examples/config/nginx.conf) for HTTP, HTTPS, TLS-only, stream TCP and TLS probes and localhost metrics.
-The example stays in the repository.
 Set the resolver, backend names and listeners for your environment and supply the backend CA bundle.
 
 ## Start the image or release archive
@@ -30,7 +20,6 @@ The scratch image places the installed files at `/` and starts `/sbin/nginx -p /
 It includes the [operational configuration](config/nginx.conf), its HTTP include directory `config/conf.d`, runtime directories, and minimal `nobody` user and group records with ID 65534 for the workers.
 The master starts as root and drops worker privileges to that account.
 Mount your own configuration at `/config/nginx.conf` or HTTP snippets under `/config/conf.d`.
-The base configuration retains the upstream default HTTP server and includes `conf.d/*.conf` within its HTTP context.
 Keep `/logs` and any configured temporary directories writable.
 The default image writes its PID to `/logs/nginx.pid` and logs beneath `/logs`.
 
@@ -47,22 +36,9 @@ Create writable `logs`, `client_body_temp`, and `proxy_temp` directories under t
 
 ## njs scripting
 
-Both NGINX targets include njs for HTTP and stream scripting.
-The njs 1.0.2 release fixes XML security issues CVE-2026-101025 and CVE-2026-101019 and changes XML node-mutation compatibility and Fetch response validation.
-Review the [official njs 1.0.2 release notes](https://nginx.org/en/docs/njs/changes.html#njs1.0.2) before upgrading existing scripts that use XML or Fetch.
+See the [nginx scripting guidance](../nginx/README.md#scripting-installation) for QuickJS and script compatibility.
 Set `js_engine qjs;` in each context that imports an njs script.
-The [official engine guidance](https://nginx.org/en/docs/njs/engine.html) recommends QuickJS for new configurations.
-
-Use njs for application scripts and the native module for probes that require peer selection and direct socket access.
-
-| Capability | njs support | Fit for these checks |
-| --- | --- | --- |
-| Periodic execution | [`js_periodic`](https://nginx.org/en/docs/http/ngx_http_js_module.html#js_periodic) and the [stream equivalent](https://nginx.org/en/docs/stream/ngx_stream_js_module.html#js_periodic) run handlers on a schedule. | Scheduling exists, but a handler cannot select NGINX's current resolved upstream peer. |
-| Shared state | [njs shared dictionaries](https://nginx.org/en/docs/njs/reference.html) share values between workers. | Shared storage does not provide peer selection, asynchronous socket operations, or healthcheck lifecycle hooks. |
-| HTTPS requests | [`ngx.fetch()`](https://nginx.org/en/docs/njs/reference.html#ngx_fetch) supports asynchronous HTTP requests with TLS verification controls in [HTTP](https://nginx.org/en/docs/http/ngx_http_js_module.html) and [stream](https://nginx.org/en/docs/stream/ngx_stream_js_module.html) contexts. | It can check an HTTPS URL, but it does not target the exact resolved peer selected by NGINX and it sends an HTTP request. |
-| Arbitrary TCP and TLS-only probes | Stream njs supports session callbacks and HTTPS fetches. | It exposes no general outbound TCP client or TLS-only client that stops after certificate verification. |
-| Resolved peer and routing APIs | NGINX exposes upstream peer storage to native modules. | njs has no API for the actual resolved peer address or the peer used by client routing. |
-| Native module loading | [`js_load_http_native_module`](https://nginx.org/en/docs/http/ngx_http_js_module.html#js_load_http_native_module) and [`js_load_stream_native_module`](https://nginx.org/en/docs/stream/ngx_stream_js_module.html#js_load_stream_native_module) load native modules. | A custom C module would still be required to add peer and socket APIs, so this does not reduce maintenance. |
+Use the native module for probes that require peer selection and direct socket access, which njs cannot provide.
 
 ## HTTP health checks
 
@@ -194,27 +170,11 @@ It does not count a successful recovery as another failure.
 | `L7RSP` | The HTTP response was malformed or missing, or a stream response ended without a match. |
 | `L7STS` | The HTTP response was valid but its status was not configured as accepted. |
 
-## HAProxy behavior comparison
-
-This repository tracks the HAProxy 3.4 series.
-The result names follow layer distinctions documented by the [HAProxy 3.4 configuration manual](https://docs.haproxy.org/3.4/configuration.html).
-The NGINX results classify the point where each probe succeeded or failed while retaining NGINX's selected-peer routing.
-
-| Area | This target | HAProxy 3.4 behavior |
-| --- | --- | --- |
-| L4 and L6 | `L4OK`, `L4TOUT`, `L4CON`, `L6OK`, `L6TOUT`, and `L6RSP` distinguish connect and verified TLS outcomes. | HAProxy's [`tcp-check expect`](https://docs.haproxy.org/3.4/configuration.html#tcp-check%20expect) exposes corresponding L4 and L6 status classes. |
-| L7 | `L7OK`, `L7TOUT`, `L7RSP`, and `L7STS` distinguish application success, timeout, response failure, and rejected HTTP status. | HAProxy exposes L7 check statuses and configurable status, body, and header expectations. |
-| Peer routing | Checks each peer from NGINX's current upstream peer list. | HAProxy supports explicit check addresses, ports, connection steps, and [`check-ssl`](https://docs.haproxy.org/3.4/configuration.html#check-ssl) options. |
-| TLS verification | Requires a trusted CA and hostname for TLS and HTTPS checks. | HAProxy exposes certificate verification, hostname checks, and separate SNI controls. |
-| TCP exchange | Supports one send payload, one expected byte sequence, and a minimum receive length. | HAProxy supports multiple TCP check steps and protocol-specific check rules. |
-| Scope | Supports active HTTP, HTTPS, TCP, TLS-only, and bounded stream send/expect checks. | This target does not claim complete HAProxy healthcheck parity. |
+The result names follow the layer distinctions in the [HAProxy configuration manual](https://docs.haproxy.org/3.4/configuration.html).
+This module checks NGINX's actual selected peers and does not implement the full HAProxy healthcheck rule set.
 
 ## Build and contributor checks
 
-After the [snapshot build](#build-and-packaged-files), check the verification logs.
-Both verification stages in the [Dockerfile](musl.Dockerfile) check executable permissions, ELF format, and static linking.
-The CentOS stage also checks that the ELF type is `EXEC` or `DYN`.
-Both stages run [`nginx -V`](https://nginx.org/en/docs/switches.html) under `strace` to confirm the binary starts and reports its version, compiler, and configure parameters.
-
+Run the [snapshot build](#build-and-packaged-files) and inspect the Dockerfile verification logs.
 Run `pnpm check` from the repository root as described in [Contributor checks](../.github/CONTRIBUTING.md#contributor-checks).
 These checks do not establish runtime healthcheck acceptance.
