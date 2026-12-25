@@ -105,6 +105,31 @@ await test("rejects out-of-lane, stale, unsupported and incomplete plans without
     [{ ...plan, old: "3.4.7" }, /Stale pin/u],
     [{ ...plan, channel: "unsupported" }, /stable or lts/u],
     [{ ...plan, targets: ["first"] }, /Include coupled target second/u],
+    [
+      { ...plan, evidence: { ...evidence, support: "https:project.example" } },
+      /HTTPS/u
+    ],
+    [
+      {
+        ...plan,
+        evidence: { ...evidence, release: "https:///project.example" }
+      },
+      /HTTPS/u
+    ],
+    [
+      {
+        ...plan,
+        evidence: { ...evidence, release: "https://pro\nject.example" }
+      },
+      /HTTPS/u
+    ],
+    [
+      {
+        ...plan,
+        evidence: { ...evidence, support: "https://project.example\\docs" }
+      },
+      /HTTPS/u
+    ],
     [{ ...plan, targets: [] }, /Expected a nonempty target list/u],
     [{ ...plan, targets: ["first", "first"] }, /Duplicate target/u],
     [
