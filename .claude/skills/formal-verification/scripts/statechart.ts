@@ -1,8 +1,8 @@
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+
+import { runTlc } from "./tlc.ts";
 
 interface State {
   initial: boolean;
@@ -87,37 +87,14 @@ export const runStatechart = ({
   }
   const temporary = mkdtempSync(path.join(tmpdir(), "tlc-statechart-"));
   try {
-    const result = spawnSync(
-      "tlaplus",
-      [
-        "check",
-        fileURLToPath(model),
-        "--config",
-        fileURLToPath(config),
-        "--java-option=-Xmx512m",
-        "--",
-        "-workers",
-        "1",
-        "-noGenerateSpecTE",
-        "-metadir",
-        path.join(temporary, "states"),
-        "-dump",
-        "dot,actionlabels",
-        path.join(temporary, "graph.dot")
-      ],
-      { encoding: "utf-8", maxBuffer: 8 * 1024 * 1024, timeout: 60_000 }
+    runTlc(
+      model,
+      config,
+      temporary,
+      "-dump",
+      "dot,actionlabels",
+      path.join(temporary, "graph.dot")
     );
-    const log = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-    process.stdout.write(log);
-    if (
-      result.error ||
-      result.status !== 0 ||
-      !log.includes("Model checking completed. No error has been found.")
-    ) {
-      throw new Error(
-        `TLC did not complete successfully (exit ${result.status}). ${result.error ?? ""}`
-      );
-    }
     const { states, edges } = parseGraph(
       readFileSync(path.join(temporary, "graph.dot"), "utf-8")
     );
