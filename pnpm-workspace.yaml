@@ -17,6 +17,3 @@ catalog:
   typescript: ^7.1.2
   ultracite: ^8.4.1
   yaml: ^2.9.1
-
-minimumReleaseAgeExclude:
-  - "@tlaplus-plugin/cli@1.8.0-2026.12.21.1"
