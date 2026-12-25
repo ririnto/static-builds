@@ -54,8 +54,14 @@ const uniqueStrings = (value: unknown, key: string) => {
 };
 
 const https = (value: string) => {
+  // URL repairs missing slashes and strips tabs and newlines from the input.
+  if (!/^https:\/\/[^/]/iu.test(value) || /[\s\\]/u.test(value)) {
+    throw new Error(
+      "Expected an absolute HTTPS URL without whitespace or backslashes"
+    );
+  }
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password) {
+  if (url.username || url.password) {
     throw new Error("Evidence must use HTTPS without embedded credentials");
   }
   return value;
