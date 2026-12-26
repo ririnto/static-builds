@@ -6,7 +6,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const selectBuildChecks = (changedFile: string) => {
+import metadata from "../metadata.json" with { type: "json" };
+
+const selectBuildChecks = (
+  changedFile: string,
+  before = "before\n",
+  after = "after\n"
+) => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "build-checks-"));
   const cwd = directory.path;
   const gitLocalVariables = execFileSync(
@@ -33,13 +39,15 @@ const selectBuildChecks = (changedFile: string) => {
       name
     );
   git("init", "-q");
-  writeFileSync(path.join(cwd, "metadata.json"), '{"nginx":{},"vector":{}}');
+  if (changedFile !== "metadata.json") {
+    writeFileSync(path.join(cwd, "metadata.json"), '{"nginx":{},"vector":{}}');
+  }
   const file = path.join(cwd, changedFile);
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, "before\n");
+  writeFileSync(file, before);
   git("add", ".");
   commit("Baseline");
-  writeFileSync(file, "after\n");
+  writeFileSync(file, after);
   git("add", changedFile);
   commit("Change build input");
   const script = fileURLToPath(
@@ -100,6 +108,30 @@ await test("a musl Dockerfile change selects only its musl target", () => {
     glibc: noBuilds,
     musl: nginxBuilds
   });
+});
+
+await test("a shared QuickJS pin change selects both Nginx targets for both libc variants", () => {
+  const before = structuredClone(metadata);
+  const after = structuredClone(metadata);
+  for (const target of ["nginx", "nginx-upstream-healthcheck"] as const) {
+    before[target].env.QUICKJS_VERSION = "0.18.0";
+    after[target].env.QUICKJS_VERSION = "0.19.0";
+  }
+  const builds = {
+    include: [
+      ...nginxBuilds.include,
+      { arch: "amd64", target: "nginx-upstream-healthcheck" },
+      { arch: "arm64", target: "nginx-upstream-healthcheck" }
+    ]
+  };
+  assert.deepEqual(
+    selectBuildChecks(
+      "metadata.json",
+      JSON.stringify(before),
+      JSON.stringify(after)
+    ),
+    { glibc: builds, musl: builds }
+  );
 });
 
 await test("a target README change skips both libc variants", () => {
