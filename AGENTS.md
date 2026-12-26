@@ -51,7 +51,8 @@
 - Verify build artifacts before publishing them.
 - Use one job for building and publishing only when all its steps can be trusted with the job's publishing permissions.
 - Grant each job only the permissions it needs, and reserve repository write access for jobs that publish.
-- Keep branch packages artifact-only and publish tag releases separately.
+- Keep GitHub branch checks artifact-only and publish tag releases separately.
+- Keep manual GitLab builds artifact-only and publish missing upstream versions only on default branch pushes.
 - Use the existing GitLab job token rather than introducing stored publisher credentials.
 - Preserve the project's custom GitLab configuration path and component discovery requirements when renaming files.
 - Prefer `.yaml` only when the consuming platform supports it.

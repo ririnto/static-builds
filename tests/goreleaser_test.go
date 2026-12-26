@@ -1,16 +1,10 @@
 package tests
 
 import (
-	"crypto/sha256"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -48,7 +42,7 @@ func TestGoReleaserRequiresSubcommandBeforeOptions(t *testing.T) {
 	}
 }
 
-func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
+func TestGoReleaserSnapshotsBothVariants(t *testing.T) {
 	t.Parallel()
 	fixture := newTaskFixture(t, ".goreleaser.yaml")
 	fixture.write(t, "metadata.json", []byte(`{
@@ -60,28 +54,6 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		require.NoError(t, os.CopyFS(filepath.Join(fixture.root, dir), os.DirFS(filepath.Join("..", dir))))
 	}
 	mustRunFixtureCommand(t, fixture.command(t, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Fixture", "--allow-empty"))
-	mustRunFixtureCommand(t, fixture.command(t, "git", "remote", "add", "origin", "https://gitlab.com/fixture/static-builds.git"))
-	var mutex sync.Mutex
-	uploads := map[string][]byte{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/releases/") {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		if r.Method == http.MethodPut {
-			body, err := io.ReadAll(r.Body)
-			if err != nil {
-				w.WriteHeader(http.StatusInternalServerError)
-				return
-			}
-			mutex.Lock()
-			uploads[r.URL.Path] = body
-			mutex.Unlock()
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte("{}"))
-	}))
-	t.Cleanup(server.Close)
 	for release := range slices.Values([]struct {
 		target, version string
 		files           []string
@@ -101,7 +73,6 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		mustRunFixtureCommand(t, fixture.task(t, "manifest", "--", "check-release", release.target, archivePath))
 		payload, err := os.ReadFile(filepath.Join(fixture.root, archivePath))
 		require.NoError(t, err)
-		fixture.write(t, "input/"+release.target+".tgz", payload)
 		fixture.write(t, "dist/"+release.target+"/"+release.files[0], []byte("separate musl payload"))
 		musl := fixture.task(t, "goreleaser", "--", release.target, "release", "--clean", "--snapshot", "--skip=publish,validate")
 		musl.Env = append(musl.Env, "TAG="+tag, "GORELEASER_CURRENT_TAG="+tag, "BUILD_LIBC=musl")
@@ -111,26 +82,5 @@ func TestGoReleaserPublishesVersionOnlyAssets(t *testing.T) {
 		muslPayload, err := os.ReadFile(filepath.Join(fixture.root, muslArchive))
 		require.NoError(t, err)
 		require.NotEqual(t, payload, muslPayload)
-		fixture.write(t, "input/"+release.target+"-musl.tgz", muslPayload)
-		version, err := fixture.task(t, "manifest", "--", "get-official-version", release.target).Output()
-		require.NoError(t, err)
-		command := fixture.task(t, "goreleaser", "--", release.target, "release", "--clean", "--skip=archive,validate")
-		command.Env = append(command.Env,
-			"TAG="+tag, "GORELEASER_CURRENT_TAG="+tag,
-			"RELEASE_ARCHIVE="+filepath.Join(fixture.root, "input", release.target+".tgz"), "RELEASE_VERSION="+strings.TrimSpace(string(version)),
-			"RELEASE_MUSL_ARCHIVE="+filepath.Join(fixture.root, "input", release.target+"-musl.tgz"),
-			"GORELEASER_FORCE_TOKEN=gitlab", "GITLAB_TOKEN=fixture", "CI_JOB_TOKEN=fixture",
-			"CI_API_V4_URL="+server.URL+"/api/v4", "CI_SERVER_URL="+server.URL, "CI_SERVER_VERSION=18.0.0")
-		mustRunFixtureCommand(t, command)
-		prefix := "/api/v4/projects/fixture/static-builds/packages/generic/static-builds/" + tag + "/" + release.version + ".tgz"
-		mutex.Lock()
-		archive, checksum := uploads[prefix], uploads[prefix+".sha256"]
-		muslPrefix := strings.TrimSuffix(prefix, ".tgz") + "-musl.tgz"
-		muslUpload, muslChecksum := uploads[muslPrefix], uploads[muslPrefix+".sha256"]
-		mutex.Unlock()
-		require.Equal(t, payload, archive)
-		require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(payload)), string(checksum))
-		require.Equal(t, muslPayload, muslUpload)
-		require.Equal(t, fmt.Sprintf("%x", sha256.Sum256(muslPayload)), string(muslChecksum))
 	}
 }

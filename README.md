@@ -207,10 +207,9 @@ An existing tag excludes automatic publication even when assets are incomplete.
 Check the release and image before recovering a partial publication.
 An explicit tag-triggered run can rebuild an existing tag whose commit contains the dispatch workflow.
 
-### Creating a Release from a Tag
+### Creating a GitHub Release from a Tag
 
-Push a version tag or packaging revision tag to the intended host only after checking the [tag mapping](#release-tag-format), the target's snapshot packages and publication permissions.
-GitHub and GitLab do not replicate tags or releases.
+Push a version tag or packaging revision tag to GitHub only after checking the [tag mapping](#release-tag-format), the target's snapshot packages and publication permissions.
 Re-pushing or rerunning an existing release tag replaces its assets.
 Use a new packaging revision tag to keep existing download bytes unchanged.
 
@@ -243,11 +242,30 @@ Set the project's custom CI/CD configuration path to [.gitlab-ci.yaml](.gitlab-c
 Keep [templates/static-release.yml](templates/static-release.yml) at its current path for component discovery.
 Set `GITLAB_PACKAGE_RUNNER_TAG` when a compatible runner is needed.
 
-- Branch pushes offer manual jobs for affected targets, with artifacts kept in CI and a `-beta` suffix outside `main`.
-- A manual branch pipeline, or one whose previous commit cannot be recovered, offers all targets.
-- Merge requests receive the branch pipeline, not a duplicate merge request pipeline.
-- Tags select both libc variants and publish after checking the remote tag still points to the build commit.
-  A failed tag build or publication fails the parent pipeline, unlike optional branch builds.
+A push to the default branch checks every target in [metadata.json](metadata.json) against the GitLab Generic Package Registry.
+GitLab builds both libc variants for each missing or incomplete upstream version and publishes them in a separate job.
+A complete version skips the build even if the source changed.
+A registry lookup failure stops pipeline generation.
 
-The publisher uses the existing GitLab job token and Generic Package Registry.
-Enable package uploads and check release permissions, protected tag rules and [rootless runner requirements](.github/CONTRIBUTING.md#target-builds-and-packaging).
+Other branch pushes offer manual builds for affected targets.
+If Git cannot recover the previous commit or you start a branch pipeline from the GitLab UI, you can build any target.
+Manual builds keep their artifacts in CI and never publish.
+The package name is `<target>-<version>` on the default branch and `<target>-<version>-beta` elsewhere.
+Tag pushes and merge request events do not start additional pipelines.
+
+### GitLab package files
+
+Download files from `${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/<target>/<version>/<filename>`.
+Use the metadata target name and the official upstream version.
+Older versions with a target prefix occupy separate registry paths.
+
+A complete version contains all four files.
+
+- `<version>.tgz`
+- `<version>.tgz.sha256`
+- `<version>-musl.tgz`
+- `<version>-musl.tgz.sha256`
+
+Each published checksum names its archive so you can run `sha256sum -c` with the checksum file in the download directory.
+The publisher uses `CI_JOB_TOKEN` to read the registry and upload missing files.
+If publication stops partway through, [retry with the original artifacts](.github/CONTRIBUTING.md#gitlab-package-recovery).
