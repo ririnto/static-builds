@@ -47,6 +47,24 @@ The [GitLab component](../templates/static-release.yml) requires a Docker execut
 The GitLab container masks `/proc`, so the BuildKit daemon uses `--oci-worker-no-process-sandbox` while Compose retains the process sandbox.
 Follow [GitLab's seccomp guidance](https://docs.gitlab.com/ci/docker/using_buildkit/#rootless-build-fails-with-permission-errors) rather than changing security controls in job scripts.
 
+### GitLab package recovery
+
+Default branch pushes compare each official upstream version with the [four required files](../README.md#gitlab-package-files) under `packages/generic/<target>/<version>/`.
+To test a package without publishing, start a branch pipeline in GitLab and run the manual build for that target.
+For local checks, install `curl` and `jq` and run `go tool task check:test:go -- -run TestGitLab` against the isolated HTTP registry.
+
+The generator needs `CI_JOB_TOKEN` access to list packages and their files.
+The publisher also needs permission to upload generic packages.
+If the API rejects a request, check the job log and the triggering user's package permissions before retrying.
+
+1. Retry the failed publication job while its original build artifacts are available.
+2. Check the registry for both archives and their matching checksum files.
+3. If a digest conflicts or cannot be verified, preserve the existing files and compare them with the original artifacts before attempting recovery.
+
+Publication jobs for the same target and version run one at a time.
+Each job verifies both archives and their checksums, skips a complete version and fills gaps only when existing files match.
+A rebuild can produce different bytes for the same upstream version.
+
 ### Contributor toolchain standards
 
 Write Node-side tools, configuration modules and tests in TypeScript.

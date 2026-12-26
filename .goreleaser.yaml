@@ -38,9 +38,3 @@ release:
   prerelease: "false"
   extra_files: *release_archive
   replace_existing_artifacts: true
-
-gitlab_urls:
-  api: "{{ .Env.CI_API_V4_URL }}"
-  download: "{{ .Env.CI_SERVER_URL }}"
-  use_job_token: true
-  use_package_registry: true
