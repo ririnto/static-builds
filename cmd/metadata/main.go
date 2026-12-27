@@ -80,7 +80,7 @@ func run(args []string) error {
 		if err := checkArchive(archive, files); err != nil {
 			return err
 		}
-		_, err = fmt.Println("checked", archive)
+		_, err = fmt.Println("verified", archive)
 		return err
 	case "get-env":
 		entries, err := target.Environment()

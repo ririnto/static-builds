@@ -97,7 +97,7 @@ go tool task manifest -- get-release-files haproxy
 ```
 
 Compare the rendered results to check that only the expected version substitutions changed.
-Keep the download URL and filename templates, release files, and unrelated inputs intact unless the upstream asset layout requires a template change.
+Keep the download URL and filename templates, release files, and unrelated inputs intact unless upstream evidence shows the asset layout requires a template change.
 
 Reuse passing environment-independent checks and independent reviews when their relevant inputs, toolchain, and reviewed behavior still match the candidate.
 Use `pnpm install --frozen-lockfile` if the pinned dependencies are missing or stale.
@@ -124,7 +124,7 @@ Use a separate checkout or preserve each snapshot before the next local build be
 
 Record each dependency's old and new values, lane, upstream support and release evidence, affected targets, and check results.
 Distinguish fresh passes, reused evidence, failures, and checks that did not run.
-Report required targets or platforms with missing build evidence or artifacts as unchecked.
+Report required targets or platforms whose results lack supporting build evidence or artifacts.
 Do not create tags or publish releases as part of dependency checks.
 Dispatch only nonpublishing public CI when it is needed to check an affected platform.
 Before merging when publication is out of scope, check that the main release selector has no targets to publish.

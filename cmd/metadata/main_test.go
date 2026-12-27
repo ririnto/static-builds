@@ -138,7 +138,7 @@ func TestManifestQueries(t *testing.T) {
 				}
 				require.NoError(t, err)
 				require.Empty(t, stderr.String())
-				require.Equal(t, "checked "+archivePath+"\n", string(output))
+				require.Equal(t, "verified "+archivePath+"\n", string(output))
 			})
 		}
 	})
