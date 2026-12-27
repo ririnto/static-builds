@@ -28,7 +28,7 @@ The [official engine guidance](https://nginx.org/en/docs/njs/engine.html) recomm
 This target excludes the optional libxslt dependency.
 
 The njs 1.0.2 release fixes XML security issues CVE-2026-101025 and CVE-2026-101019 and hardens Fetch response handling.
-It also changes XML node-mutation compatibility and Fetch response validation.
+It also changes XML node-mutation compatibility and Fetch response checks.
 Review the [official njs 1.0.2 release notes](https://nginx.org/en/docs/njs/changes.html#njs1.0.2) before upgrading existing scripts that use XML or Fetch.
 
 ```bash

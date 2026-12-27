@@ -59,6 +59,6 @@ done <"$registry_scratch/missing"
 
 remote_files=$(registry_files "$TARGET_INPUT" "$VERSION")
 if ! printf '%s\n' "$remote_files" | jq -e --argjson local "$local_files" '. == $local' >/dev/null; then
-  fail "GitLab package $TARGET_INPUT $VERSION failed final file verification."
+  fail "GitLab package $TARGET_INPUT $VERSION failed the final file check."
 fi
 echo "Published GitLab package $TARGET_INPUT $VERSION."

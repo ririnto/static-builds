@@ -20,10 +20,10 @@ Describe any material limitations and link tracked follow-ups.
 
 Name the consumers or workflows affected by the change.
 
-## Verification
+## Checks
 
 List the commands and their results.
 Distinguish passing, failed, and unrun checks.
-For documentation, verify rendering, links, and preserved code or recorded output.
+For documentation, check rendering, links, and preserved code or recorded output.
 
 Omit empty sections and placeholders such as `None`.

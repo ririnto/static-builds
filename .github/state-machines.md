@@ -22,15 +22,15 @@ The model does not prove download integrity, retry liveness, or concurrent publi
 | Machine | Transitions | Contract and evidence |
 | --- | --- | --- |
 | Build task | Metadata arguments, caller-supplied client options, filtered repository context, rootless BuildKit and export. | [Task](../Taskfile.yaml) propagates failed commands before the next build phase. |
-| Docker artifact | Source, configure, compile, install, static verification, final copy. | Each target's final stage depends on its verify stage. |
+| Docker artifact | Source, configure, compile, install, static checks, final copy. | Each target's final stage depends on its check stage. |
 | GitHub release | Select a missing upstream version or resolve a pushed tag, build, package, scan, upload, publish. | [Automatic releases](../README.md#automatic-github-releases) recheck remote tags before uploading. |
 | Release retry | Existing release or missing release, asset replacement or release creation. | [GoReleaser](../.goreleaser.yaml) can replace existing release assets on retry. |
-| GitLab package | Branch pipeline, target selection, child pipeline, build, artifact verification, optional publication. | Only [default branch pushes](../README.md#gitlab-ci) publish missing files after a second registry check. |
+| GitLab package | Branch pipeline, target selection, child pipeline, build, artifact checks, optional publication. | Only [default branch pushes](../README.md#gitlab-ci) publish missing files after a second registry check. |
 | Contributor hooks | Git operation, checks, success or blocked operation. | A failed [contributor check](CONTRIBUTING.md#git-hooks) blocks both commit and push. |
 
-Static verification checks metadata-selected release executables, including Apache HTTPd's `rotatelogs`.
+Static checks cover metadata-selected release executables, including Apache HTTPd's `rotatelogs`.
 Each released executable must have executable permissions and be identified as a statically linked ELF artifact.
-Build verification checks executable startup under strace and module, plugin, or feature listings and rejects ELF interpreters or shared-library dependencies with readelf.
+Build checks cover executable startup under strace and module, plugin, or feature listings and use readelf to reject ELF interpreters or shared-library dependencies.
 These checks do not cover upstream application behavior.
 
 ## Custom healthcheck

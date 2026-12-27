@@ -52,19 +52,19 @@ Healthcheck TLS settings and proxy TLS settings are independent.
 
 > [!IMPORTANT]
 >
-> Keep certificate and hostname verification enabled for HTTPS backends.
+> Keep certificate and hostname checks enabled for HTTPS backends.
 
 | Type | Probe behavior |
 | --- | --- |
 | `http` | Sends an HTTP GET request and accepts a configured status code. |
-| `https` | Verifies the TLS certificate and name, then sends the HTTP GET request. |
-| `tls` | Verifies the TLS handshake, certificate, and name without sending HTTP data. |
+| `https` | Checks the TLS certificate and name, then sends the HTTP GET request. |
+| `tls` | Checks the TLS handshake, certificate, and name without sending HTTP data. |
 | `tcp` | Succeeds when a connection to the selected peer succeeds. |
 
 `https` and `tls` require both `healthcheck_tls_name` and `healthcheck_trusted_certificate`.
-The TLS name supplies SNI and certificate hostname verification.
-The TLS checks require a trusted CA and do not support disabling verification.
-HTTP `type=tls` succeeds after a verified handshake and does not synthesize an HTTP response.
+The TLS name supplies SNI and certificate hostname checks.
+The TLS checks require a trusted CA and do not support disabling these checks.
+HTTP `type=tls` succeeds after the handshake passes its checks and does not synthesize an HTTP response.
 `healthcheck_statuses` lists accepted HTTP statuses and defaults to `200`.
 
 | Parameter | Meaning |
@@ -99,7 +99,7 @@ The default `type=tcp` probe succeeds after connecting to the selected peer.
 
 Use the stream examples in [nginx.conf](examples/config/nginx.conf).
 
-For TLS-only stream checks, omit send and expect directives to stop after the verified handshake.
+For TLS-only stream checks, omit send and expect directives to stop after the handshake passes its checks.
 With payload and expectation directives, the probe continues over TLS and checks the application response.
 TLS healthcheck settings are independent of stream `proxy_ssl` settings for client traffic.
 
@@ -162,9 +162,9 @@ It does not count a successful recovery as another failure.
 | `L4OK` | The TCP connection succeeded for a connect-only check. |
 | `L4TOUT` | The TCP connection did not complete before its timeout. |
 | `L4CON` | The TCP connection failed, including a refused connection. |
-| `L6OK` | The TLS handshake, trusted certificate chain, and hostname verification succeeded. |
+| `L6OK` | The TLS handshake, trusted certificate chain, and hostname checks succeeded. |
 | `L6TOUT` | The TLS handshake did not complete before its timeout. |
-| `L6RSP` | The TLS handshake or certificate/name verification failed. |
+| `L6RSP` | The TLS handshake or certificate or hostname check failed. |
 | `L7OK` | The HTTP status was accepted, the stream response requirement was met, or a send-only payload was written. |
 | `L7TOUT` | The HTTP or stream application exchange did not complete before its timeout. |
 | `L7RSP` | The HTTP response was malformed or missing, or a stream response ended without a match. |
@@ -175,6 +175,6 @@ This module checks NGINX's actual selected peers and does not implement the full
 
 ## Build and contributor checks
 
-Run the [snapshot build](#build-and-packaged-files) and inspect the Dockerfile verification logs.
+Run the [snapshot build](#build-and-packaged-files) and inspect the Dockerfile check logs.
 Run `pnpm check` from the repository root as described in [Contributor checks](../.github/CONTRIBUTING.md#contributor-checks).
 These checks do not establish runtime healthcheck acceptance.

@@ -12,10 +12,10 @@
 
 ## Tooling decisions
 
-- Keep contributor checks independent of target builds and runtime verification harnesses.
+- Keep contributor checks independent of target builds and runtime check harnesses.
 - Keep Git hooks fast and propagate failures.
   Run the full contributor checks with `pnpm check` or through CI.
-- Use existing verification entrypoints rather than adding a test framework.
+- Use existing check entrypoints rather than adding a test framework.
 - Do not duplicate upstream tool behavior in repository-owned checks or test assertions.
 - Keep custom Go commands limited to source download and manifest queries.
 - Use rootless builds without Docker-in-Docker.
@@ -42,13 +42,13 @@
 ## Downloads and releases
 
 - Do not require upstream source checksums or fail a build because an upstream checksum file is unavailable.
-- Leave independent source validation to consumers.
-- Keep target build commands and artifact verification in Dockerfiles rather than introducing per-target wrapper harnesses.
-- Verify static linking and executable startup with readelf and strace without duplicating upstream functional tests.
+- Leave independent source checks to consumers.
+- Keep target build commands and artifact checks in Dockerfiles rather than introducing per-target wrapper harnesses.
+- Check static linking and executable startup with readelf and strace without duplicating upstream functional tests.
 - Document approved target-specific variations without turning them into universal requirements.
 - Export final binaries directly under `dist/<target>` and keep GoReleaser cleanup confined to `dist/packages`.
 - Serialize releases per checkout and preserve needed packages before cleaning shared distribution output.
-- Verify build artifacts before publishing them.
+- Check build artifacts before publishing them.
 - Use one job for building and publishing only when all its steps can be trusted with the job's publishing permissions.
 - Grant each job only the permissions it needs, and reserve repository write access for jobs that publish.
 - Keep GitHub branch checks artifact-only and publish tag releases separately.
@@ -79,7 +79,7 @@
 - For an owner-approved non-fast-forward mirror correction, use `--force-with-lease=refs/heads/main:<observed-old-tip>` only if GitLab allows it.
 - Read both remote `main` commit IDs after the push and confirm that they match.
 
-## Verification and delivery
+## Checks and delivery
 
 - Follow the [contribution guide](.github/CONTRIBUTING.md) for documentation, checks, and delivery.
 - Complete applicable checks before starting dependent work.

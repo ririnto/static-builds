@@ -23,14 +23,14 @@ body:
       label: Evidence
       description: |-
         Link the relevant source, prior issue, or pull request.
-        Separate confirmed observations from unverified assumptions.
+        Separate confirmed observations from untested assumptions.
     validations:
       required: false
   - type: textarea
     id: acceptance
     attributes:
       label: Acceptance
-      description: List the observable results and verification needed to complete this request.
+      description: List the observable results and checks needed to complete this request.
     validations:
       required: false
   - type: textarea

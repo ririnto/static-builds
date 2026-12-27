@@ -19,8 +19,8 @@ Mount a configuration file at `/etc/vector/vector.yaml`, the image's default con
 Pass `--config` to use a different mounted configuration.
 
 For TLS connections that use OpenSSL's default trust store, mount a trusted PEM CA bundle and set `SSL_CERT_FILE` to the bundle's path inside the container.
-Use a bundle that contains the CA certificates needed to verify the peer.
-Keep certificate verification enabled.
+Use a bundle that contains the CA certificates needed to check the peer certificate.
+Keep certificate checks enabled.
 See the [Vector TLS documentation](https://vector.dev/docs/reference/configuration/tls/) for how Vector locates trusted certificates.
 
 For example, run the image tagged `vector-static:local` from a directory containing `vector.yaml` and `ca-bundle.pem`:

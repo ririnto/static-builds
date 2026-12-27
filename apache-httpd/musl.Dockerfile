@@ -1,6 +1,6 @@
 ARG MUSL_BUILD_IMAGE
-ARG UBI10_VERIFY_IMAGE
-ARG CENTOS_VERIFY_IMAGE
+ARG UBI10_CHECK_IMAGE
+ARG CENTOS_CHECK_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
 FROM ${MUSL_BUILD_IMAGE} AS build
@@ -80,7 +80,7 @@ RUN ./configure \
 RUN make "-j$(nproc)"
 RUN make install
 
-FROM ${UBI10_VERIFY_IMAGE} AS verify
+FROM ${UBI10_CHECK_IMAGE} AS check
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
 ARG BUILD_TARGET=apache-httpd
@@ -102,16 +102,16 @@ RUN "${TARGET_PREFIX}/bin/httpd" -M
 RUN echo "daemon:x:2:" > /etc/group
 RUN echo "daemon:x:2:2:daemon:/home/nobody:/sbin/nologin" > /etc/passwd
 
-FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
+FROM ${CENTOS_CHECK_IMAGE} AS check-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERIFY_IMAGE
+ARG CENTOS_CHECK_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_CHECK_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=apache-httpd-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
-COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}
+COPY --from=check ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/httpd"
 RUN test -x "${TARGET_PREFIX}/bin/rotatelogs"
 RUN file -b "${TARGET_PREFIX}/bin/httpd" | grep '^ELF '
@@ -129,8 +129,8 @@ FROM scratch
 
 ARG TARGET_PREFIX
 
-COPY --from=verify-centos ${TARGET_PREFIX} .
-COPY --from=verify /etc/passwd /etc/group /etc/
+COPY --from=check-centos ${TARGET_PREFIX} .
+COPY --from=check /etc/passwd /etc/group /etc/
 EXPOSE 80 443
 ENTRYPOINT ["./bin/httpd"]
 CMD ["-D", "FOREGROUND"]
