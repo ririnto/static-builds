@@ -27,7 +27,7 @@ Use the Node.js version in [package.json](../package.json) and the Markdownlint 
 - The em dash check covers visible prose and link labels but skips code, link destinations and image alt text.
 - Refer to a skill by name when a relative link to its entry file would depend on where the reader installed it.
 
-## Verify the copy
+## Check the copy
 
 Run these commands from the destination Git checkout after installing dependencies.
 

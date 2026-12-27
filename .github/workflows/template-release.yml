@@ -278,7 +278,7 @@ jobs:
           target: ${{ inputs.target }}
           tag: ${{ inputs.tag }}
 
-      - name: Claim or verify the release tag
+      - name: Claim or check the release tag
         if: ${{ !inputs.automatic || steps.recheck.outputs.needed == 'true' }}
         id: claim
         env:
@@ -322,7 +322,7 @@ jobs:
       - name: Decompress container image
         run: gzip -dc "$RUNNER_TEMP/release-image/image.tgz" >"$RUNNER_TEMP/release-image/image.tar"
 
-      - name: Verify the release tag still points to the build commit
+      - name: Check that the release tag still points to the build commit
         env:
           TAG: ${{ inputs.tag }}
         run: bash .github/scripts/claim-release-tag.sh existing "$TAG"

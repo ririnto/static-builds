@@ -1,6 +1,6 @@
 ARG MUSL_BUILD_IMAGE
-ARG UBI10_VERIFY_IMAGE
-ARG CENTOS_VERIFY_IMAGE
+ARG UBI10_CHECK_IMAGE
+ARG CENTOS_CHECK_IMAGE
 ARG TARGET_PREFIX=/out
 
 FROM ${MUSL_BUILD_IMAGE} AS build
@@ -23,7 +23,7 @@ RUN --mount=type=cache,id=apache-exporter-go-build-${TARGETARCH},sharing=locked,
         -ldflags "-X github.com/prometheus/common/version.Version=${APACHE_EXPORTER_VERSION}" \
         -o ${TARGET_PREFIX}/bin/apache-exporter .
 
-FROM ${UBI10_VERIFY_IMAGE} AS verify
+FROM ${UBI10_CHECK_IMAGE} AS check
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
 ARG BUILD_TARGET=apache-exporter
@@ -37,16 +37,16 @@ RUN readelf -l "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/bin/apache-exporter" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/bin/apache-exporter" --version
 
-FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
+FROM ${CENTOS_CHECK_IMAGE} AS check-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERIFY_IMAGE
+ARG CENTOS_CHECK_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_CHECK_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=apache-exporter-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
-COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}
+COPY --from=check ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/bin/apache-exporter"
 RUN file -b "${TARGET_PREFIX}/bin/apache-exporter" | grep '^ELF '
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/bin/apache-exporter" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
@@ -58,6 +58,6 @@ FROM scratch
 
 ARG TARGET_PREFIX
 
-COPY --from=verify-centos ${TARGET_PREFIX} .
+COPY --from=check-centos ${TARGET_PREFIX} .
 EXPOSE 9117
 ENTRYPOINT ["./bin/apache-exporter"]

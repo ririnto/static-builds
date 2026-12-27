@@ -163,7 +163,7 @@ await test("fails when the remote cannot list tags after a failed claim", () => 
   assert.deepEqual(claim("automatic", true), { output: "", status: 1 });
 });
 
-await test("verifies an annotated tag by its commit", () => {
+await test("checks an annotated tag by its commit", () => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
   const { claim, commit, publishTag } = fixture(directory.path);
   publishTag("-a", "-m", "Release", tag, commit);

@@ -40,7 +40,7 @@ BuildKit uses the canonical `github.com/moby/sys/user` path and Go rejects the s
 ### Target builds and packaging
 
 Use the [nonpublishing snapshot](../README.md#build-and-package-without-publishing) for changes to target builds.
-Keep target verification in Dockerfiles and inspect the exported binaries and archive members before release.
+Keep target checks in Dockerfiles and inspect the exported binaries and archive members before release.
 The custom healthcheck module requires separate runtime evidence for behavior changes.
 
 The [GitLab component](../templates/static-release.yml) requires a Docker executor with GitLab Runner 17.5 or later, `FF_GIT_URLS_WITHOUT_TOKENS`, unprivileged user namespaces, subordinate UID and GID ranges and rootless mounts.
@@ -59,10 +59,10 @@ If the API rejects a request, check the job log and the triggering user's packag
 
 1. Retry the failed publication job while its original build artifacts are available.
 2. Check the registry for both archives and their matching checksum files.
-3. If a digest conflicts or cannot be verified, preserve the existing files and compare them with the original artifacts before attempting recovery.
+3. If a digest conflicts or cannot be confirmed, preserve the existing files and compare them with the original artifacts before attempting recovery.
 
 Publication jobs for the same target and version run one at a time.
-Each job verifies both archives and their checksums, skips a complete version and fills gaps only when existing files match.
+Each job checks both archives and their checksums, skips a complete version and fills gaps only when existing files match.
 A rebuild can produce different bytes for the same upstream version.
 
 ### Contributor toolchain standards
@@ -87,12 +87,12 @@ Preserve existing hook owners when adopting them in another checkout.
 
 Run the target's capture commands on a Linux host that supports the selected architecture.
 Record the repository revision, target versions, platform, environment, commands and exit results in the associated issue or pull request.
-A new capture verifies the current build, not an unknown historical environment.
+A new capture checks the build in the current environment.
 
 ## Commits and pull requests
 
 Use an isolated branch from current `main` and the [pull request template](pull_request_template.md).
-Describe the reason, changes, verification results and material limitations, with one sentence per source line.
+Describe the reason, changes, check results and material limitations, with one sentence per source line.
 Link related issues, distinguish failed and unrun checks, and confirm the posted diff and current head before merging.
 Keep direct pushes off GitHub `main` and mirror GitLab `main` only as described in [AGENTS.md](../AGENTS.md).
 Use the read-only contributor workflow for documentation changes and leave release tags untouched.

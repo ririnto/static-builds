@@ -1,9 +1,9 @@
 # dnsmasq Static Build
 
 The [musl Dockerfile](musl.Dockerfile) keeps the upstream feature defaults.
-The [glibc build](glibc.Dockerfile) adds DNSSEC validation, IDNA2008 domain names, and Lua DHCP lease hooks.
+The [glibc build](glibc.Dockerfile) adds DNSSEC checks, IDNA2008 domain names, and Lua DHCP lease hooks.
 
-To validate DNS replies, configure `--dnssec`, trust anchors, and DNSSEC-capable upstream servers.
+To check DNS replies, configure `--dnssec`, trust anchors, and DNSSEC-capable upstream servers.
 For Lua lease hooks, supply a script with `--dhcp-luascript`.
 
 The archive contains `sbin/dnsmasq`.

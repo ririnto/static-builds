@@ -487,7 +487,7 @@ static ngx_int_t ngx_upstream_healthcheck_ssl_context(ngx_conf_t *cf,
 static ngx_int_t ngx_upstream_healthcheck_tls_start(ngx_connection_t *c,
     ngx_pool_t *pool, ngx_ssl_t *ssl, ngx_str_t *tls_name,
     ngx_connection_handler_pt handler, ngx_uint_t *force_down);
-static ngx_int_t ngx_upstream_healthcheck_tls_verified(ngx_connection_t *c,
+static ngx_int_t ngx_upstream_healthcheck_check_tls(ngx_connection_t *c,
     ngx_str_t *tls_name);
 static void ngx_upstream_healthcheck_tls_close(ngx_connection_t *c);
 #endif
@@ -2050,9 +2050,9 @@ ngx_http_upstream_healthcheck_probe_start_tls(
 
 #if (NGX_HTTP_SSL)
 static void
-ngx_http_upstream_healthcheck_probe_verify_tls(ngx_connection_t *c, ngx_http_upstream_healthcheck_probe_t *probe)
+ngx_http_upstream_healthcheck_probe_check_tls(ngx_connection_t *c, ngx_http_upstream_healthcheck_probe_t *probe)
 {
-    if (ngx_upstream_healthcheck_tls_verified(
+    if (ngx_upstream_healthcheck_check_tls(
             c, &probe->conf->tls_name) == NGX_OK)
     {
         if (probe->conf->type == NGX_HTTP_UPSTREAM_HEALTHCHECK_TLS_ONLY) {
@@ -2066,7 +2066,7 @@ ngx_http_upstream_healthcheck_probe_verify_tls(ngx_connection_t *c, ngx_http_ups
         }
     } else {
         ngx_log_error(NGX_LOG_ERR, c->log, 0,
-                      "healthcheck TLS certificate verification failed for \"%V\"",
+                      "healthcheck TLS certificate check failed for \"%V\"",
                       &probe->conf->tls_name);
         ngx_http_upstream_healthcheck_probe_finish(
             probe, 0, 0, 1, 0, NGX_UPSTREAM_HEALTHCHECK_RESULT_L6RSP);
@@ -2082,7 +2082,7 @@ ngx_http_upstream_healthcheck_probe_tls_done(ngx_connection_t *c)
     ngx_http_upstream_healthcheck_probe_t  *probe;
     probe = c->data;
     if (probe != NULL && !probe->done) {
-        ngx_http_upstream_healthcheck_probe_verify_tls(c, probe);
+        ngx_http_upstream_healthcheck_probe_check_tls(c, probe);
     }
 #endif
 }
@@ -3816,9 +3816,9 @@ ngx_stream_upstream_healthcheck_probe_start_tls(
 
 #if (NGX_STREAM_SSL)
 static void
-ngx_stream_upstream_healthcheck_probe_verify_tls(ngx_connection_t *c, ngx_stream_upstream_healthcheck_probe_t *probe)
+ngx_stream_upstream_healthcheck_probe_check_tls(ngx_connection_t *c, ngx_stream_upstream_healthcheck_probe_t *probe)
 {
-    if (ngx_upstream_healthcheck_tls_verified(
+    if (ngx_upstream_healthcheck_check_tls(
             c, &probe->conf->tls_name) == NGX_OK)
     {
         c->read->handler = ngx_stream_upstream_healthcheck_probe_event;
@@ -3826,7 +3826,7 @@ ngx_stream_upstream_healthcheck_probe_verify_tls(ngx_connection_t *c, ngx_stream
         ngx_stream_upstream_healthcheck_probe_send(probe);
     } else {
         ngx_log_error(NGX_LOG_ERR, c->log, 0,
-                      "stream healthcheck TLS certificate verification failed for \"%V\"",
+                      "stream healthcheck TLS certificate check failed for \"%V\"",
                       &probe->conf->tls_name);
         ngx_stream_upstream_healthcheck_probe_finish(
             probe, 0, 1, 0, NGX_UPSTREAM_HEALTHCHECK_RESULT_L6RSP);
@@ -3842,7 +3842,7 @@ ngx_stream_upstream_healthcheck_probe_tls_done(ngx_connection_t *c)
     ngx_stream_upstream_healthcheck_probe_t  *probe;
     probe = c->data;
     if (probe != NULL && !probe->done) {
-        ngx_stream_upstream_healthcheck_probe_verify_tls(c, probe);
+        ngx_stream_upstream_healthcheck_probe_check_tls(c, probe);
     }
 #endif
 }
@@ -4369,7 +4369,7 @@ ngx_upstream_healthcheck_tls_start(ngx_connection_t *c, ngx_pool_t *pool,
 }
 
 static ngx_int_t
-ngx_upstream_healthcheck_tls_verified(ngx_connection_t *c, ngx_str_t *tls_name)
+ngx_upstream_healthcheck_check_tls(ngx_connection_t *c, ngx_str_t *tls_name)
 {
     if (c->ssl == NULL || !c->ssl->handshaked
         || SSL_get_verify_result(c->ssl->connection) != X509_V_OK

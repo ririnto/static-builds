@@ -94,7 +94,7 @@ func stringValue(v value) (string, error) {
 	return text, nil
 }
 
-// Load reads and validates the entire metadata file before returning any queries.
+// Load reads and checks the entire metadata file before returning any queries.
 func Load(path string) (*Metadata, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -235,7 +235,7 @@ func (m *Metadata) Target(name string) (*Target, error) {
 	return nil, fmt.Errorf("unknown target '%s'", name)
 }
 
-// TargetFromTag resolves the longest prefix and validates its version and optional revision.
+// TargetFromTag resolves the longest prefix and checks its version and optional revision.
 func (m *Metadata) TargetFromTag(tag string) (*Target, error) {
 	var best *Target
 	ambiguous := false

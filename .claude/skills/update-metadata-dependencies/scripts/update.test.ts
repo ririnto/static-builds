@@ -250,7 +250,7 @@ await test("updates coupled UBI 10 minimal build revisions only within the same 
   );
   const old = "redhat/ubi10-minimal:10.3-99";
   const next = "redhat/ubi10-minimal:10.3-100";
-  const key = "UBI10_VERIFY_IMAGE";
+  const key = "UBI10_CHECK_IMAGE";
   const targets = ["first", "second"];
   const source = JSON.stringify(
     Object.fromEntries(

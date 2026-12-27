@@ -71,7 +71,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
 
-      - name: Build and verify glibc image
+      - name: Build and check glibc image
         shell: bash
         run: |-
           go tool task build:glibc -- "$BUILD_TARGET" \

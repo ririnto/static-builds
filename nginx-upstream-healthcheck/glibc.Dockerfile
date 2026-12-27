@@ -1,7 +1,7 @@
 ARG GLIBC_BUILD_IMAGE
-ARG UBI10_VERIFY_IMAGE
-ARG CENTOS_VERIFY_IMAGE
-ARG ALPINE_VERIFY_IMAGE
+ARG UBI10_CHECK_IMAGE
+ARG CENTOS_CHECK_IMAGE
+ARG ALPINE_CHECK_IMAGE
 ARG TARGET_PREFIX=/home/nobody
 
 FROM ${GLIBC_BUILD_IMAGE} AS build
@@ -72,7 +72,7 @@ RUN make install
 RUN mkdir -p "${TARGET_PREFIX}/config/conf.d"
 COPY nginx-upstream-healthcheck/config/nginx.conf ${TARGET_PREFIX}/config/nginx.conf
 
-FROM ${UBI10_VERIFY_IMAGE} AS verify
+FROM ${UBI10_CHECK_IMAGE} AS check
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG GLIBC_MAX_LINUX_ABI
 ARG TARGETARCH
@@ -93,16 +93,16 @@ RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/nginx" -V
 RUN echo "nobody:x:65534:" > /etc/group
 RUN echo "nobody:x:65534:65534:nobody:/home/nobody:/sbin/nologin" > /etc/passwd
 
-FROM ${CENTOS_VERIFY_IMAGE} AS verify-centos
+FROM ${CENTOS_CHECK_IMAGE} AS check-centos
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 ARG TARGETARCH
-ARG CENTOS_VERIFY_IMAGE
+ARG CENTOS_CHECK_IMAGE
 ARG TARGET_PREFIX
 RUN sed -ri '/^\[base\]/,/^\[/s/^mirrorlist=/#mirrorlist=/' /etc/yum.repos.d/CentOS-Base.repo
-RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_VERIFY_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
+RUN sed -ri '/^\[base\]/,/^\[/s|^#?baseurl=https?://mirror\.centos\.org/(centos/)?(altarch/)?\$releasever/|baseurl=https://vault.centos.org/\2'"${CENTOS_CHECK_IMAGE##*:}"'/|' /etc/yum.repos.d/CentOS-Base.repo
 RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-yum-${TARGETARCH},sharing=locked,target=/var/cache/yum \
     yum -y --disablerepo='*' --enablerepo=base --setopt=base.gpgcheck=1 install file binutils strace
-COPY --from=verify ${TARGET_PREFIX} ${TARGET_PREFIX}
+COPY --from=check ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN test -x "${TARGET_PREFIX}/sbin/nginx"
 RUN file -b "${TARGET_PREFIX}/sbin/nginx" | grep '^ELF '
 RUN LC_ALL=C readelf -h "${TARGET_PREFIX}/sbin/nginx" | grep -E '^[[:space:]]*Type:[[:space:]]+(EXEC|DYN)([[:space:]]|$)'
@@ -110,19 +110,19 @@ RUN readelf -l "${TARGET_PREFIX}/sbin/nginx" | ( ! grep INTERP )
 RUN readelf -d "${TARGET_PREFIX}/sbin/nginx" | ( ! grep '(NEEDED)' )
 RUN timeout --kill-after=5s 30s strace "${TARGET_PREFIX}/sbin/nginx" -V
 
-FROM ${ALPINE_VERIFY_IMAGE} AS verify-alpine
+FROM ${ALPINE_CHECK_IMAGE} AS check-alpine
 ARG TARGETARCH
 ARG TARGET_PREFIX
 RUN --mount=type=cache,id=nginx-upstream-healthcheck-glibc-apk-${TARGETARCH},sharing=locked,target=/var/cache/apk \
     apk add coreutils strace
-COPY --from=verify-centos ${TARGET_PREFIX} ${TARGET_PREFIX}
+COPY --from=check-centos ${TARGET_PREFIX} ${TARGET_PREFIX}
 RUN --network=none timeout --kill-after=5s 30s strace -e trace=execve "${TARGET_PREFIX}/sbin/nginx" -V
 
 FROM scratch
 
 ARG TARGET_PREFIX
 
-COPY --from=verify-alpine ${TARGET_PREFIX} /
-COPY --from=verify /etc/passwd /etc/group /etc/
+COPY --from=check-alpine ${TARGET_PREFIX} /
+COPY --from=check /etc/passwd /etc/group /etc/
 EXPOSE 80 443
 ENTRYPOINT ["/sbin/nginx", "-p", "/", "-g", "daemon off;"]

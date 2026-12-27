@@ -93,7 +93,7 @@ go tool task manifest -- check-release dnsmasq dist/packages/dnsmasq-dnsmasq-loc
 ```
 
 The [package check](cmd/metadata/release.go) checks the digest and exact archive members without extracting or executing the contents.
-A checksum is not a signature or verification of the upstream source.
+A checksum is not a signature and does not establish upstream provenance.
 To run offline, prepare the Go toolchain and module cache beforehand, then set `GOPROXY=off GOTOOLCHAIN=local`.
 The compiled metadata tool can check an archive beside its `metadata.json` without Go.
 
@@ -127,7 +127,7 @@ go tool task download -- dnsmasq
 go tool task build:glibc -- dnsmasq --output type=local,dest=dist/dnsmasq-glibc
 ```
 
-The verifier rejects ELF files that require a dynamic loader or shared library and checks the GNU ABI against the kernel baseline in [metadata.json](metadata.json).
+The check rejects ELF files that require a dynamic loader or shared library and checks the GNU ABI against the kernel baseline in [metadata.json](metadata.json).
 Glibc builds check executable startup in UBI 10, CentOS 7 and Alpine without a glibc compatibility package.
 Go targets disable CGO and Vector builds from Rust source for amd64.
 
@@ -140,7 +140,7 @@ See the [historical static build experiments](https://github.com/ririnto/static-
 ### Dependency Updates
 
 Manage source and image versions in [metadata.json](metadata.json).
-Use the latest supported upstream LTS or stable release within the existing version lane, and verify the exact source archive or image tag.
+Use the latest supported upstream LTS or stable release within the existing version lane, and check the exact source archive or image tag.
 
 ```sh
 go tool task manifest -- get-env nginx
@@ -155,7 +155,7 @@ See the [nginx issue](https://github.com/nginx/docker-nginx/issues/1059).
 
 1. Create its directory, `musl.Dockerfile`, `glibc.Dockerfile` and README.
 2. Add a matching manifest key in [metadata.json](metadata.json), with the source versions, unique tag prefix and exact `release_files` paths.
-3. Check executable permissions, static linking and startup inside the Dockerfile before copying the verified files into `scratch`.
+3. Check executable permissions, static linking and startup inside the Dockerfile before copying the checked files into `scratch`.
 4. Add the tag prefix to the [tag workflow](.github/workflows/release-from-tag.yml) because GitHub requires a static filter.
 5. Check the tag mapping with `go tool task manifest -- get-target-from-tag <tag>` and run a [nonpublishing snapshot](#build-and-package-without-publishing).
 6. Document target-specific runtime requirements and exceptions.
