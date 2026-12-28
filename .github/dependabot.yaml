@@ -4,8 +4,6 @@ updates:
     directory: /
     schedule:
       interval: daily
-    cooldown:
-      default-days: 1
     open-pull-requests-limit: 5
     groups:
       github-actions:
@@ -35,8 +33,6 @@ updates:
     directory: /
     schedule:
       interval: daily
-    cooldown:
-      default-days: 1
     allow:
       - dependency-type: direct
       - dependency-type: indirect
