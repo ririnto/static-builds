@@ -89,6 +89,7 @@ func TestShellPolicyFormatting(t *testing.T) {
 	const policy = "rules/prefer-echo.jsonnet"
 	unformatted := []byte("{  }\n")
 	fixture.write(t, policy, unformatted)
+	mustRunFixtureCommand(t, fixture.command(t, "git", "add", "--", ".gitlab/ci/package-pipeline.gitlab-ci.jsonnet", policy))
 
 	output, err := fixture.task(t, "check:jsonnetfmt").CombinedOutput()
 	require.Error(t, err, "%s", output)
