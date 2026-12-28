@@ -192,7 +192,7 @@ await test("requires a reason for each JavaScript file", () => {
   const options = { cwd: dir.path, env: { PATH: process.env.PATH } };
   const script = "check-typescript-scripts.ts";
   const allowlist = "typescript-script-allowlist.json";
-  const scripts = new URL("../scripts/", import.meta.url);
+  const scripts = new URL("../tests/checks/", import.meta.url);
   for (const file of [script, allowlist]) {
     fs.copyFileSync(new URL(file, scripts), local(file));
   }
