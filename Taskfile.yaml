@@ -137,9 +137,16 @@ tasks:
       - go tool jsonnet {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}.gitlab/ci/package-pipeline.gitlab-ci.jsonnet
 
   jsonnetfmt:
-    desc: Format the GitLab package pipeline
+    desc: Format tracked Jsonnet files (-- [jsonnetfmt args...])
+    vars:
+      JSONNET_PATHS:
+        sh: git ls-files -z '*.jsonnet' '*.libsonnet'
+      JSONNET_FILES:
+        ref: 'splitList "\x00" .JSONNET_PATHS | compact'
     cmds:
-      - go tool jsonnetfmt {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}.gitlab/ci/package-pipeline.gitlab-ci.jsonnet
+      - for:
+          var: JSONNET_FILES
+        cmd: go tool jsonnetfmt {{range .CLI_ARGS_LIST}}{{. | shellQuote}} {{end}}{{.ITEM | shellQuote}}
 
   check:go:
     desc: Run all Go-managed contributor checks (-- [go test flags...])
@@ -187,14 +194,14 @@ tasks:
     cmds:
       - task: jsonnetfmt
         vars:
-          CLI_ARGS_LIST: ["--test", "rules/prefer-echo.jsonnet"]
+          CLI_ARGS_LIST: ["--test"]
 
   fix:jsonnetfmt:
-    desc: Format the GitLab package pipeline and shell policy
+    desc: Format tracked Jsonnet files
     cmds:
       - task: jsonnetfmt
         vars:
-          CLI_ARGS_LIST: ["-i", "rules/prefer-echo.jsonnet"]
+          CLI_ARGS_LIST: ["-i"]
 
   check:shfmt:
     desc: Check maintained shell script formatting and policy
