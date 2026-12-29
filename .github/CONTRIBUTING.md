@@ -21,7 +21,7 @@ pnpm check
 
 Contributor checks do not build targets or publish releases.
 The formal verification check uses the TLC runtime installed by pnpm.
-The GitHub [tooling workflow](workflows/check.yml) runs Markdown lint alone for pull requests that modify only the contents of the root README, target READMEs or this guide.
+The GitHub [tooling workflow](workflows/check.yml) runs the full contributor checks for every pull request and manual run.
 Build-relevant changes run separate [musl](workflows/check-builds.yml) and [glibc](workflows/check-glibc.yml) snapshots.
 See [CI behavior](../README.md#ci-behavior).
 GitLab runs `go tool task check:go` before generating the package pipeline.
