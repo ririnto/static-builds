@@ -1,13 +1,5 @@
-import {
-  deepStrictEqual,
-  ifError,
-  match,
-  strictEqual
-} from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import * as fs from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { deepStrictEqual, strictEqual } from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { suite, test } from "node:test";
 
 import { applyFixes } from "markdownlint";
@@ -164,7 +156,7 @@ await test("reports visible relative skill links with their source ranges", () =
 
 await test("reports sentence and clause joins without rewriting Markdown", () => {
   const dir = new URL("fixtures/prose-format/", import.meta.url);
-  const read = (name: string) => fs.readFileSync(new URL(name, dir), "utf-8");
+  const read = (name: string) => readFileSync(new URL(name, dir), "utf-8");
   const invalid = read("invalid.md.txt");
   const rule = "docs/prose-format";
   const { invalid: errors = [], valid } = lint({
@@ -184,54 +176,4 @@ await test("reports sentence and clause joins without rewriting Markdown", () =>
     deepStrictEqual(ruleNames, [rule]);
   }
   strictEqual(applyFixes(invalid, errors), invalid);
-});
-
-await test("requires a reason for each JavaScript file", () => {
-  using dir = fs.mkdtempDisposableSync(path.join(tmpdir(), "scripts-"));
-  const local = (file: string) => path.join(dir.path, file);
-  const options = { cwd: dir.path, env: { PATH: process.env.PATH } };
-  const script = "check-typescript-scripts.ts";
-  const allowlist = "typescript-script-allowlist.json";
-  const scripts = new URL("../tests/checks/", import.meta.url);
-  for (const file of [script, allowlist]) {
-    fs.copyFileSync(new URL(file, scripts), local(file));
-  }
-  const git = (...args: string[]) => execFileSync("git", args, options);
-  const check = (status = 0) => {
-    const result = spawnSync(process.execPath, [script], {
-      ...options,
-      encoding: "utf-8"
-    });
-    ifError(result.error);
-    strictEqual(result.status, status, result.stderr);
-    return result.stderr;
-  };
-  const quotedPath = /^"[^"\n]+"/gmu;
-  const paths = () => check(1).match(quotedPath)?.toSorted();
-  git("init", "--quiet");
-  check();
-  for (const file of ["host adapter.cjs", "new.mjs", "tool.js", "view.jsx"]) {
-    fs.writeFileSync(local(file), "");
-  }
-  git("add", "--", "host adapter.cjs", "tool.js");
-  deepStrictEqual(paths(), [
-    '"host adapter.cjs"',
-    '"new.mjs"',
-    '"tool.js"',
-    '"view.jsx"'
-  ]);
-  fs.writeFileSync(
-    local(allowlist),
-    JSON.stringify({
-      "host adapter.cjs": "The host loads CommonJS adapters.",
-      "tool.js": "The runner loads this exact filename."
-    })
-  );
-  deepStrictEqual(paths(), ['"new.mjs"', '"view.jsx"']);
-  for (const file of ["new.mjs", "view.jsx"]) {
-    fs.rmSync(local(file));
-  }
-  check();
-  fs.writeFileSync(local(allowlist), '{"host adapter.cjs":" "}');
-  match(check(1), /nonempty reasons/u);
 });

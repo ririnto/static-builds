@@ -4,11 +4,12 @@ import { isDeepStrictEqual } from "node:util";
 const [variant, event, ...extra] = process.argv.slice(2);
 if (
   (variant !== "musl" && variant !== "glibc") ||
-  (event !== "pull_request" && event !== "workflow_dispatch") ||
+  (event !== "pull_request" &&
+    (variant !== "glibc" || event !== "workflow_dispatch")) ||
   extra.length > 0
 ) {
   throw new Error(
-    "Usage: select-build-checks.ts <musl|glibc> <pull_request|workflow_dispatch>"
+    "Usage: select-build-checks.ts <musl|glibc> pull_request or select-build-checks.ts glibc workflow_dispatch"
   );
 }
 
