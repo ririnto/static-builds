@@ -16,8 +16,7 @@ Use the Node.js version in [package.json](../package.json) and the Markdownlint 
    When migrating from a box character search-and-replace rule, remove the old entry.
    Remove its plugin and dependency only if no other rule uses them.
 5. Copy [markdown-profile.test.ts](markdown-profile.test.ts) and the [prose fixtures](fixtures/prose-format/) with their relative paths intact.
-6. Include [the script checker](../tests/checks/check-typescript-scripts.ts) and its [allowlist](../tests/checks/typescript-script-allowlist.json) under `tests/checks/` because the profile tests exercise both.
-7. Add the `check:markdownlint-cli2` and `check:typescript-scripts` entries from [package.json](../package.json) to the destination's scripts.
+6. Add the `check:markdownlint-cli2` entry from [package.json](../package.json) to the destination's scripts.
 
 ## Coverage
 
@@ -34,9 +33,6 @@ Run these commands from the destination Git checkout after installing dependenci
 ```sh
 pnpm check:markdownlint-cli2
 node --test rules/markdown-profile.test.ts
-pnpm check:typescript-scripts
 ```
 
 If a rule fails to load, check its imports and paths relative to the configuration.
-The script checker inspects tracked and unignored `.js`, `.jsx`, `.cjs` and `.mjs` files.
-If a host requires one of those extensions, record the exact project-relative path and a nonempty reason in the allowlist.
