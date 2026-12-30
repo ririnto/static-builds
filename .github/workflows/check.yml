@@ -51,10 +51,31 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run contributor checks
-        run: pnpm check
+        run: pnpm exec run-p 'check:!(formal-verification)'
 
       - name: Check release tooling
         run: |-
           go tool task goreleaser -- coredns check
           go tool buildctl --version
           go tool buildkitd --version
+
+  formal:
+    name: Formal checks
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install --yes bubblewrap
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check:formal-verification

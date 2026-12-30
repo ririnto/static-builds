@@ -140,3 +140,25 @@ await test("a target README change skips both libc variants", () => {
     musl: noBuilds
   });
 });
+
+await test("a Go contributor test change does not build release artifacts", () => {
+  assert.deepEqual(selectBuildChecks("internal/metadata/parser_test.go"), {
+    glibc: noBuilds,
+    musl: noBuilds
+  });
+  assert.deepEqual(selectBuildChecks("cmd/download/main_test.go"), {
+    glibc: noBuilds,
+    musl: noBuilds
+  });
+});
+
+await test("a production Go helper change still selects all release artifacts", () => {
+  assert.deepEqual(selectBuildChecks("internal/metadata/parser.go"), {
+    glibc: allBuilds,
+    musl: allBuilds
+  });
+  assert.deepEqual(selectBuildChecks("cmd/download/main.go"), {
+    glibc: allBuilds,
+    musl: allBuilds
+  });
+});
