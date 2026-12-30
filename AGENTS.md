@@ -33,6 +33,11 @@
 - Inline single-use production values only when behavior, cost, inferred type, and effects remain unchanged.
 - Keep helpers for actual reuse or required interfaces rather than speculative abstraction.
 - Test production interfaces without test-only seams or assertions tied to instruction wording.
+- Test observable behavior through actual consumers, commands, or rendered interfaces.
+- Remove tests that merely compare fixed source or configuration strings or restate declared inputs.
+- Document workflows and non-obvious contracts instead of duplicating values discoverable in code, configuration, or CLI help.
+- Keep code self-explanatory and omit redundant comments.
+- Preserve mandatory notices, non-obvious safety constraints, and actual security or output contracts.
 - Preserve cancellation, resource ownership, concurrency admission, and short-circuit evaluation.
 - Prefer explicit loop conditions and positive guards when they do not require artificial flags or deeper nesting.
 - Preserve natural final returns, required error propagation, and switch fall-through prevention.
