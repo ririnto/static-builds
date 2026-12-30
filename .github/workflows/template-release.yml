@@ -263,12 +263,6 @@ jobs:
           archive="$RUNNER_TEMP/release-package/$TARGET_INPUT-$TAG"
           go tool task manifest -- check-release "$TARGET_INPUT" "$archive.tgz"
           go tool task manifest -- check-release "$TARGET_INPUT" "$archive-musl.tgz"
-          version=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
-          {
-            echo "RELEASE_ARCHIVE=$archive.tgz"
-            echo "RELEASE_MUSL_ARCHIVE=$archive-musl.tgz"
-            echo "RELEASE_VERSION=$version"
-          } >>"$GITHUB_ENV"
 
       - name: Recheck for matching remote tags before publishing
         if: ${{ inputs.automatic }}
@@ -279,24 +273,58 @@ jobs:
           tag: ${{ inputs.tag }}
 
       - name: Claim or check the release tag
-        if: ${{ !inputs.automatic || steps.recheck.outputs.needed == 'true' }}
         id: claim
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG_MODE: ${{ inputs.automatic && 'automatic' || 'existing' }}
+          TAG_MODE: ${{ inputs.automatic && (steps.recheck.outputs.needed == 'true' && 'automatic' || 'resume') || 'existing' }}
         run: bash .github/scripts/claim-release-tag.sh "$TAG_MODE" "$TAG"
 
       - name: Publish assets to release
         if: ${{ steps.claim.outputs.publish == 'true' }}
         id: upload
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GORELEASER_CURRENT_TAG: ${{ inputs.tag }}
-        run: go tool task goreleaser -- "$TARGET_INPUT" release --clean --skip=archive,validate
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          version=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
+          bash .github/scripts/release-assets.sh publish "$RUNNER_TEMP/release-package/$TARGET_INPUT-$TAG" "$version"
+
+  check-release:
+    needs: [build, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag }}
+      TARGET_INPUT: ${{ inputs.target }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.package-artifact }}
+          path: ${{ runner.temp }}/release-package
+
+      - name: Check public release bytes against the original artifact
+        run: |-
+          bash .github/scripts/claim-release-tag.sh existing "$TAG"
+          version=$(go tool task manifest -- get-official-version "$TARGET_INPUT")
+          bash .github/scripts/release-assets.sh check "$RUNNER_TEMP/release-package/$TARGET_INPUT-$TAG" "$version"
 
   publish-image:
-    needs: [build, publish]
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' && needs.build.outputs.image-artifact != '' }}
+    needs: [build, check-release]
+    if: ${{ !cancelled() && needs.check-release.result == 'success' && needs.build.outputs.image-artifact != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -337,4 +365,48 @@ jobs:
           DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
           echo "$GITHUB_TOKEN" | go tool crane auth login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          go tool crane push "$RUNNER_TEMP/release-image/image.tar" "ghcr.io/${GITHUB_REPOSITORY,,}/$TARGET_INPUT:$TAG"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/$TARGET_INPUT:$TAG"
+          expected=$(go tool crane digest --tarball "$RUNNER_TEMP/release-image/image.tar")
+          if current=$(go tool crane digest "$image" 2>&1); then
+            test "$current" = "$expected"
+          else
+            echo "$current"
+            grep -Eq 'MANIFEST_UNKNOWN|NAME_UNKNOWN' <<<"$current"
+            go tool crane push "$RUNNER_TEMP/release-image/image.tar" "$image"
+          fi
+
+  check-image:
+    needs: [build, publish-image]
+    if: ${{ !cancelled() && needs.publish-image.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download container image
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.image-artifact }}
+          path: ${{ runner.temp }}/release-image
+
+      - name: Check published image digest against the original artifact
+        env:
+          TAG: ${{ inputs.tag }}
+          TARGET_INPUT: ${{ inputs.target }}
+        run: |-
+          bash .github/scripts/claim-release-tag.sh existing "$TAG"
+          gzip -dc "$RUNNER_TEMP/release-image/image.tgz" >"$RUNNER_TEMP/release-image/image.tar"
+          expected=$(go tool crane digest --tarball "$RUNNER_TEMP/release-image/image.tar")
+          actual=$(go tool crane digest "ghcr.io/${GITHUB_REPOSITORY,,}/$TARGET_INPUT:$TAG")
+          test "$actual" = "$expected"

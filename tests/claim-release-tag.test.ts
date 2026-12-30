@@ -117,6 +117,27 @@ await test("an existing tag can recover the same release after the claim", () =>
   assert.equal(remoteTag(), claimed);
 });
 
+await test("resumes only a previously claimed tag at the original build commit", () => {
+  using directory = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
+  const { claim, commit, remoteTag, remoteCommit, publishTag } = fixture(
+    directory.path
+  );
+  assert.deepEqual(claim("resume"), { output: "publish=false\n", status: 0 });
+  publishTag("-a", "-m", "Original release", tag, commit);
+  const claimed = remoteTag();
+  assert.deepEqual(claim("resume"), { output: "publish=true\n", status: 0 });
+  assert.equal(remoteTag(), claimed);
+  assert.equal(remoteCommit(), commit);
+  using other = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
+  const different = fixture(other.path);
+  different.publishTag(tag, different.prior);
+  assert.deepEqual(different.claim("resume"), {
+    output: "publish=false\n",
+    status: 0
+  });
+  assert.equal(different.remoteCommit(), different.prior);
+});
+
 await test("skips if another publisher claimed the canonical tag", () => {
   using directory = mkdtempDisposableSync(path.join(tmpdir(), "claim-tag-"));
   const { claim, prior, publishTag, remoteTag } = fixture(directory.path);

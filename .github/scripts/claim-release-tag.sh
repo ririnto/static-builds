@@ -24,17 +24,22 @@ case "$mode" in
       exit 1
     fi
     ;;
-  existing) ;;
+  resume | existing) ;;
   *)
     echo "Unknown release tag mode: $mode" >&2
     exit 1
     ;;
 esac
 
-if ! git ls-remote --exit-code origin "$ref" "$ref^{}" | awk -v ref="$ref" -v expected="$commit" '
+remote=$(git ls-remote origin "$ref" "$ref^{}")
+if ! awk -v ref="$ref" -v expected="$commit" '
   $2 == ref { direct = $1 }
   $2 == ref "^{}" { peeled = $1 }
-  END { exit (direct == "" || expected != (peeled != "" ? peeled : direct)) }'; then
+  END { exit (direct == "" || expected != (peeled != "" ? peeled : direct)) }' <<<"$remote"; then
+  if [ "$mode" = resume ]; then
+    echo "publish=false" >>"$output"
+    exit 0
+  fi
   echo "::error::The release tag no longer points to the build commit."
   exit 1
 fi
