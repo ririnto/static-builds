@@ -49,7 +49,15 @@ if (event === "pull_request") {
     "--"
   )
     .split("\0")
-    .filter((file) => file.length > 0 && !file.endsWith(".md"));
+    .filter(
+      (file) =>
+        file.length > 0 &&
+        !file.endsWith(".md") &&
+        !(
+          (file.startsWith("cmd/") || file.startsWith("internal/")) &&
+          file.endsWith("_test.go")
+        )
+    );
   const checkWorkflow =
     variant === "musl"
       ? ".github/workflows/check-builds.yml"
