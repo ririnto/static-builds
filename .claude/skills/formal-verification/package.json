@@ -13,9 +13,11 @@
     "generate": "run-p generate:*",
     "generate:branch-download": "node scripts/branch-download/statechart.ts --write",
     "render:statecharts": "node scripts/statechart-svg.ts --write",
-    "check:statechart-svg": "node scripts/statechart-svg.ts --check"
+    "check:statechart-svg": "node scripts/statechart-svg.ts --check",
+    "check:tag-selection": "lean -DwarningAsError=true assets/tag-selection/TagSelection.lean && cd ../../.. && go test ./internal/metadata -run TestTargetFromTagEnumeratedLongestPrefixes -count=1"
   },
   "devDependencies": {
+    "@lean-plugin/cli": "catalog:",
     "@tlaplus-plugin/cli": "catalog:",
     "@tsconfig/node-lts": "catalog:",
     "@types/node": "catalog:",

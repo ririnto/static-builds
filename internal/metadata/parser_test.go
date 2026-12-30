@@ -1,9 +1,11 @@
 package metadata_test
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -90,6 +92,61 @@ func TestTargetFromTag(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, &test.targets[test.index], target, "target")
 		})
+	}
+}
+
+func TestTargetFromTagEnumeratedLongestPrefixes(t *testing.T) {
+	t.Parallel()
+	const tag = "a-b-c-1"
+	options := []struct{ name, prefix string }{
+		{"short", "a"},
+		{"middle", "a-b"},
+		{"long", "a-b-c"},
+		{"other-long", "a-b-c"},
+		{"other-middle", "a-b"},
+		{"nonmatching", "a-b-c-1x"},
+	}
+	combinations := 1
+	for size := 0; size <= 4; size++ {
+		for sequence := 0; sequence < combinations; sequence++ {
+			var data metadata.Metadata
+			var matching []int
+			digits := sequence
+			for index := 0; index < size; index++ {
+				option := options[digits%len(options)]
+				digits /= len(options)
+				version, matches := strings.CutPrefix(tag, option.prefix+"-")
+				data.Targets = append(data.Targets, metadata.Target{
+					Name: option.name, TagPrefix: option.prefix, VersionEnvVar: "VERSION",
+					Env: []metadata.Entry{{Key: "VERSION", Value: version}},
+				})
+				if matches {
+					matching = append(matching, index)
+				}
+			}
+			actual, err := data.TargetFromTag(tag)
+			if len(matching) == 0 {
+				require.ErrorContains(t, err, "unknown tag")
+				require.Nil(t, actual)
+				continue
+			}
+			slices.SortStableFunc(matching, func(a, b int) int {
+				return cmp.Compare(len(data.Targets[b].TagPrefix), len(data.Targets[a].TagPrefix))
+			})
+			best := &data.Targets[matching[0]]
+			ambiguous := slices.ContainsFunc(matching[1:], func(index int) bool {
+				candidate := data.Targets[index]
+				return len(candidate.TagPrefix) == len(best.TagPrefix) && candidate.Name != best.Name
+			})
+			if ambiguous {
+				require.ErrorContains(t, err, "ambiguous tag")
+				require.Nil(t, actual)
+			} else {
+				require.NoError(t, err)
+				require.Same(t, best, actual)
+			}
+		}
+		combinations *= len(options)
 	}
 }
 

@@ -2,6 +2,7 @@ packages:
   - .claude/skills/formal-verification
 
 catalog:
+  "@lean-plugin/cli": ^4.38.0-2026.12.21.1
   "@oxlint/plugins": ^1.99.0
   "@tlaplus-plugin/cli": ^1.8.0-2026.12.21.1
   "@tsconfig/node-lts": ^24.0.1
