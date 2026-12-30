@@ -128,22 +128,22 @@ func TestTargetFromTagEnumeratedLongestPrefixes(t *testing.T) {
 			if len(matching) == 0 {
 				require.ErrorContains(t, err, "unknown tag")
 				require.Nil(t, actual)
-				continue
-			}
-			slices.SortStableFunc(matching, func(a, b int) int {
-				return cmp.Compare(len(data.Targets[b].TagPrefix), len(data.Targets[a].TagPrefix))
-			})
-			best := &data.Targets[matching[0]]
-			ambiguous := slices.ContainsFunc(matching[1:], func(index int) bool {
-				candidate := data.Targets[index]
-				return len(candidate.TagPrefix) == len(best.TagPrefix) && candidate.Name != best.Name
-			})
-			if ambiguous {
-				require.ErrorContains(t, err, "ambiguous tag")
-				require.Nil(t, actual)
 			} else {
-				require.NoError(t, err)
-				require.Same(t, best, actual)
+				slices.SortStableFunc(matching, func(a, b int) int {
+					return cmp.Compare(len(data.Targets[b].TagPrefix), len(data.Targets[a].TagPrefix))
+				})
+				best := &data.Targets[matching[0]]
+				ambiguous := slices.ContainsFunc(matching[1:], func(index int) bool {
+					candidate := data.Targets[index]
+					return len(candidate.TagPrefix) == len(best.TagPrefix) && candidate.Name != best.Name
+				})
+				if ambiguous {
+					require.ErrorContains(t, err, "ambiguous tag")
+					require.Nil(t, actual)
+				} else {
+					require.NoError(t, err)
+					require.Same(t, best, actual)
+				}
 			}
 		}
 		combinations *= len(options)
