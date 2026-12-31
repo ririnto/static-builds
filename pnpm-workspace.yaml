@@ -16,5 +16,5 @@ catalog:
   pele: ^1.13.0
   tsrs: ^7.1.0
   typescript: ^7.1.2
-  ultracite: ^8.4.2
+  ultracite: ^8.4.3
   yaml: ^2.9.1
