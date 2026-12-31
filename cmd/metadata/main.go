@@ -51,16 +51,14 @@ func run(args []string) error {
 			return fmt.Errorf("usage: metadata check-release <target> <archive>")
 		}
 		archive := *cli.Archive
-		name, ok := strings.CutSuffix(filepath.Base(archive), ".tgz")
+		name, validName := strings.CutSuffix(filepath.Base(archive), ".tgz")
 		tag, matches := strings.CutPrefix(name, target.Name+"-")
-		if !ok {
-			return fmt.Errorf("expected archive %s-<tag>.tgz or <version>.tgz, got %q", target.Name, archive)
-		}
-		if !matches || tag == "" {
+		if validName && (!matches || tag == "") {
 			version, err := target.OfficialVersion()
-			if err != nil || name != version {
-				return fmt.Errorf("expected archive %s-<tag>.tgz or <version>.tgz, got %q", target.Name, archive)
-			}
+			validName = err == nil && (name == version || name == version+"-musl")
+		}
+		if !validName {
+			return fmt.Errorf("expected archive %s-<tag>.tgz, <version>.tgz or <version>-musl.tgz, got %q", target.Name, archive)
 		}
 		for i := range data.Targets {
 			other := &data.Targets[i]

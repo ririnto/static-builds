@@ -82,6 +82,7 @@ func TestManifestQueries(t *testing.T) {
 			{name: "valid archive", target: "nginx", filename: filename, payload: valid},
 			{name: "reordered members", target: "nginx", filename: filename, payload: releaseArchive(t, "LICENSE", "bin/tool")},
 			{name: "version archive", target: "nginx", filename: "1.30.7.tgz", payload: valid},
+			{name: "published musl archive", target: "nginx", filename: "1.30.7-musl.tgz", payload: valid},
 			{name: "shared version archive", target: "nginx-healthcheck", filename: "1.30.7.tgz", payload: valid},
 			{name: "wrong version", target: "nginx", filename: "1.30.8.tgz", payload: valid, wantError: "expected archive"},
 			{name: "longest target", target: "nginx-healthcheck", filename: healthcheck, payload: valid},
