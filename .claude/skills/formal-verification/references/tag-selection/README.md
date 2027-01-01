@@ -6,8 +6,6 @@ Selecting a shorter prefix or silently accepting a conflicting longest prefix ca
 
 ## Source correspondence
 
-Last confirmed implementation commit: `994f4d6b18c5d3ce63d3a6b27ecb06773bf5ecbe`.
-
 | Lean model | Production source |
 | --- | --- |
 | `select` | [Metadata.TargetFromTag](../../../../../internal/metadata/parser.go) updates `best` and `ambiguous` while iterating matching prefixes. |
@@ -30,5 +28,5 @@ An unavailable tool is not a successful proof.
 In disposable copies, retain the shorter selection when a longer prefix arrives, preserve an old ambiguity after a longer prefix arrives, or ignore a distinct equal-length name.
 Each mutation must fail the Lean proof and the actual Go replay.
 Restore the source and rerun.
-Reconcile the source mapping and callers against the recorded implementation commit before accepting a change.
+Reconcile the source mapping and callers against the current implementation before accepting a change.
 Advance correspondence only after the proof, real replay, and negative controls pass.
